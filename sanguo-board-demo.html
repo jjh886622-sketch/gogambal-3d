@@ -1,0 +1,923 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>三国城池大富翁 · 君主旗与武将手牌 Demo</title>
+  <script defer src="vendor/three.r128.min.js"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: oklch(0.11 0.018 238);
+      --ink: oklch(0.95 0.012 84);
+      --muted: oklch(0.74 0.035 86);
+      --line: oklch(0.44 0.06 72 / 0.62);
+      --panel: oklch(0.18 0.028 238 / 0.9);
+      --panel-strong: oklch(0.23 0.04 238 / 0.94);
+      --gold: oklch(0.81 0.16 88);
+      --shu: oklch(0.66 0.19 31);
+      --wei: oklch(0.72 0.13 212);
+      --wu: oklch(0.7 0.14 154);
+      --violet: oklch(0.69 0.15 305);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body, .app, .stage, #board {
+      width: 100%;
+      height: 100%;
+    }
+
+    body {
+      margin: 0;
+      min-width: 320px;
+      min-height: 100dvh;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 52% 34%, oklch(0.25 0.04 232), transparent 44%),
+        linear-gradient(180deg, oklch(0.14 0.025 236), oklch(0.07 0.012 245));
+      color: var(--ink);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    button { font: inherit; }
+    button:disabled { cursor: not-allowed; opacity: .45; }
+    button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+    .stage { position: relative; overflow: hidden; }
+    #board { display: block; }
+
+    .vignette {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        linear-gradient(180deg, oklch(0.03 0 0 / .72), transparent 24%, transparent 68%, oklch(0.03 0 0 / .75)),
+        radial-gradient(circle at 50% 44%, transparent 42%, oklch(0.02 0 0 / .48));
+    }
+
+    .hud {
+      position: absolute;
+      z-index: 2;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+      box-shadow: 0 8px 8px oklch(0.02 0 0 / .34);
+      backdrop-filter: blur(12px);
+    }
+
+    .topbar {
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      min-height: 66px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .brand {
+      min-width: 250px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-mark {
+      width: 42px;
+      height: 42px;
+      display: grid;
+      place-items: center;
+      border-radius: 8px;
+      background: linear-gradient(180deg, var(--shu), oklch(0.42 0.15 31));
+      color: var(--ink);
+      font-size: 22px;
+      font-weight: 950;
+    }
+
+    .brand strong, .city-card h1, .hand-card strong { display: block; line-height: 1.05; }
+    .brand span, .stat span, .city-card span, .phase span, .hand-card span, .log-panel span {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .stats {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(6, minmax(78px, 1fr));
+      gap: 8px;
+    }
+
+    .stat {
+      min-width: 0;
+      padding: 8px 10px;
+      display: grid;
+      gap: 2px;
+      border-radius: 7px;
+      background: var(--panel-strong);
+    }
+
+    .stat strong, .phase strong {
+      overflow: hidden;
+      font-variant-numeric: tabular-nums;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .city-card {
+      left: 14px;
+      bottom: 248px;
+      width: min(360px, calc(100vw - 28px));
+      padding: 16px;
+    }
+
+    .city-card h1 { margin: 5px 0 8px; font-size: 22px; }
+    .city-card p { margin: 0 0 12px; color: var(--muted); line-height: 1.5; }
+
+    .city-actions {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .city-actions button,
+    .action-panel button {
+      min-height: 38px;
+      border: 0;
+      border-radius: 7px;
+      color: oklch(0.1 0.02 240);
+      cursor: pointer;
+      font-weight: 850;
+    }
+
+    .primary { background: var(--gold); }
+    .secondary { background: var(--wu); }
+    .danger { background: var(--shu); color: var(--ink) !important; }
+
+    .bottom-hud {
+      left: 50%;
+      bottom: 14px;
+      width: min(740px, calc(100vw - 28px));
+      padding: 10px;
+      display: grid;
+      grid-template-columns: 104px minmax(0, 1fr) 132px;
+      gap: 10px;
+      transform: translateX(-50%);
+    }
+
+    .phase,
+    .action-panel,
+    .hand-zone {
+      min-width: 0;
+      border-radius: 7px;
+      background: var(--panel-strong);
+    }
+
+    .phase {
+      padding: 10px;
+      display: grid;
+      gap: 8px;
+      align-content: center;
+    }
+
+    .dice-face {
+      width: 58px;
+      height: 58px;
+      display: grid;
+      place-items: center;
+      border-radius: 8px;
+      background: var(--ink);
+      color: var(--bg);
+      font-size: 32px;
+      font-weight: 950;
+    }
+
+    .hand-zone {
+      padding: 8px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .hand-card {
+      min-width: 0;
+      min-height: 104px;
+      padding: 9px;
+      display: grid;
+      align-content: space-between;
+      gap: 8px;
+      border: 1px solid oklch(0.55 0.08 76 / .55);
+      border-radius: 7px;
+      background:
+        linear-gradient(180deg, oklch(0.3 0.06 43), oklch(0.18 0.035 236));
+      color: var(--ink);
+      cursor: pointer;
+      text-align: left;
+    }
+
+    .hand-card.is-selected {
+      border-color: var(--gold);
+      box-shadow: 0 0 0 2px oklch(0.81 0.16 88 / .36);
+    }
+
+    .hand-card strong { font-size: 18px; }
+    .hand-card small { color: var(--muted); line-height: 1.25; }
+
+    .action-panel {
+      padding: 10px;
+      display: grid;
+      gap: 8px;
+      align-content: center;
+    }
+
+    .log-panel {
+      right: 14px;
+      bottom: 248px;
+      width: min(286px, calc(100vw - 28px));
+      padding: 14px;
+      line-height: 1.45;
+    }
+
+    .log-panel strong {
+      display: block;
+      margin-top: 4px;
+      color: var(--ink);
+      font-size: 15px;
+      line-height: 1.45;
+    }
+
+    @media (max-width: 1040px) {
+      body { overflow: auto; }
+      .topbar { align-items: stretch; flex-direction: column; }
+      .stats { grid-template-columns: repeat(3, 1fr); }
+      .city-card, .log-panel { display: none; }
+      .bottom-hud { grid-template-columns: 96px 1fr; }
+      .action-panel { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; }
+    }
+
+    @media (max-width: 660px) {
+      .stats, .hand-zone { grid-template-columns: 1fr; }
+      .bottom-hud { position: fixed; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="stage">
+      <canvas id="board" aria-label="三国城池大富翁 3D 棋盘"></canvas>
+      <div class="vignette"></div>
+
+      <header class="hud topbar">
+        <div class="brand">
+          <span class="brand-mark">蜀</span>
+          <div>
+            <strong>三国城池大富翁</strong>
+            <span>君主旗移动 · 武将手牌 · 城池攻防</span>
+          </div>
+        </div>
+        <div class="stats">
+          <div class="stat"><span>君主所在</span><strong id="cityStat">洛阳</strong></div>
+          <div class="stat"><span>兵力</span><strong id="troopStat">8,600</strong></div>
+          <div class="stat"><span>粮草</span><strong id="foodStat">4,200</strong></div>
+          <div class="stat"><span>铜钱</span><strong id="coinStat">2,800</strong></div>
+          <div class="stat"><span>战术牌</span><strong id="tacticStat">2</strong></div>
+          <div class="stat"><span>连城</span><strong id="chainStat">0</strong></div>
+        </div>
+      </header>
+
+      <aside class="hud city-card">
+        <span id="cityType">都城</span>
+        <h1 id="cityName">洛阳</h1>
+        <p id="cityText">移动的是君主旗。武将不再作为棋子，而是每回合抽取的手牌，可用于攻城或驻守。</p>
+        <div class="city-actions">
+          <button class="primary" id="occupyButton" type="button">占据</button>
+          <button class="secondary" id="garrisonButton" type="button">驻守</button>
+          <button class="danger" id="battleButton" type="button">攻城</button>
+        </div>
+      </aside>
+
+      <section class="hud bottom-hud" aria-label="行动与手牌">
+        <div class="phase">
+          <span id="phaseText">抽牌待命</span>
+          <strong class="dice-face" id="diceFace">?</strong>
+        </div>
+        <div class="hand-zone" id="handZone" aria-label="本回合武将手牌"></div>
+        <div class="action-panel">
+          <button class="primary" id="drawButton" type="button">抽武将</button>
+          <button class="primary" id="rollButton" type="button">掷骰行军</button>
+          <button class="secondary" id="tacticButton" type="button">投入战术</button>
+          <button class="secondary" id="cameraButton" type="button">重置镜头</button>
+        </div>
+      </section>
+
+      <aside class="hud log-panel">
+        <span>战报</span>
+        <strong id="logText">每回合抽 3 张武将。占据城池后，可选择一张武将驻守；遇到敌方守城英雄，可用手牌发起攻城战。</strong>
+      </aside>
+    </section>
+  </main>
+
+  <script>
+    window.addEventListener("DOMContentLoaded", () => {
+      const FACTIONS = {
+        neutral: { label: "空城", color: 0xd7c2a1 },
+        shu: { label: "蜀", color: 0xd95032 },
+        wei: { label: "魏", color: 0x66c8ff },
+        wu: { label: "吴", color: 0x68d59c }
+      };
+
+      const cities = [
+        { name: "洛阳", type: "都城", text: "中原腹地，诸侯争夺的核心城池。", owner: "shu", level: 1, garrison: null },
+        { name: "虎牢关", type: "关隘", text: "天下雄关，守将防御加成更高。", owner: "neutral", level: 0, garrison: null },
+        { name: "陈留", type: "粮城", text: "占据后提供粮草。", owner: "neutral", level: 0, garrison: null },
+        { name: "许昌", type: "政务", text: "魏军经营的要地，铜钱收益丰厚。", owner: "wei", level: 1, garrison: { name: "夏侯惇", power: 82, skill: "刚烈守城" } },
+        { name: "宛城", type: "事件", text: "伏兵与奇谋频发。", owner: "wei", level: 1, garrison: null },
+        { name: "襄阳", type: "商市", text: "水陆交汇，可购置军械。", owner: "neutral", level: 0, garrison: null },
+        { name: "江陵", type: "水城", text: "长江重镇，适合做战略中转。", owner: "wu", level: 1, garrison: { name: "甘宁", power: 80, skill: "锦帆突袭" } },
+        { name: "建业", type: "吴都", text: "江东都城，吴军重兵驻守。", owner: "wu", level: 2, garrison: { name: "周瑜", power: 91, skill: "火攻谋略" } },
+        { name: "柴桑", type: "奇谋", text: "谋士云集，战术牌收益更高。", owner: "wu", level: 1, garrison: null },
+        { name: "赤壁", type: "战役", text: "经典大战城池，适合做关键争夺点。", owner: "neutral", level: 0, garrison: null },
+        { name: "长沙", type: "粮城", text: "南方富庶，粮草收益明显。", owner: "neutral", level: 0, garrison: null },
+        { name: "成都", type: "蜀都", text: "蜀汉根基，占据后增强武将手牌。", owner: "shu", level: 1, garrison: { name: "赵云", power: 88, skill: "单骑护主" } },
+        { name: "汉中", type: "关隘", text: "进可攻退可守，适合形成连城。", owner: "shu", level: 1, garrison: null },
+        { name: "长安", type: "古都", text: "西北重镇，奖励兵力和声望。", owner: "neutral", level: 0, garrison: null },
+        { name: "邺城", type: "魏都", text: "北方枢纽，魏军要地。", owner: "wei", level: 2, garrison: { name: "张辽", power: 89, skill: "威震逍遥津" } },
+        { name: "濮阳", type: "事件", text: "触发单挑、征兵或伏击。", owner: "neutral", level: 0, garrison: null },
+        { name: "徐州", type: "商市", text: "商旅往来，适合补给。", owner: "neutral", level: 0, garrison: null },
+        { name: "寿春", type: "战役", text: "争夺寿春可截断敌方连城。", owner: "neutral", level: 0, garrison: null }
+      ];
+
+      const heroes = [
+        { name: "关羽", power: 95, troop: "骑", skill: "攻城 +12" },
+        { name: "张飞", power: 91, troop: "步", skill: "兵力投入翻倍" },
+        { name: "赵云", power: 88, troop: "骑", skill: "失败少损兵" },
+        { name: "诸葛亮", power: 93, troop: "谋", skill: "战术牌 +18" },
+        { name: "马超", power: 89, troop: "骑", skill: "关隘 +10" },
+        { name: "黄忠", power: 84, troop: "弓", skill: "守城 +14" },
+        { name: "庞统", power: 86, troop: "谋", skill: "粮草消耗 -20%" },
+        { name: "魏延", power: 82, troop: "步", skill: "突袭 +8" }
+      ];
+
+      const els = {
+        canvas: document.getElementById("board"),
+        roll: document.getElementById("rollButton"),
+        draw: document.getElementById("drawButton"),
+        tactic: document.getElementById("tacticButton"),
+        camera: document.getElementById("cameraButton"),
+        occupy: document.getElementById("occupyButton"),
+        garrison: document.getElementById("garrisonButton"),
+        battle: document.getElementById("battleButton"),
+        dice: document.getElementById("diceFace"),
+        phase: document.getElementById("phaseText"),
+        cityStat: document.getElementById("cityStat"),
+        troop: document.getElementById("troopStat"),
+        food: document.getElementById("foodStat"),
+        coin: document.getElementById("coinStat"),
+        tacticStat: document.getElementById("tacticStat"),
+        chain: document.getElementById("chainStat"),
+        cityType: document.getElementById("cityType"),
+        cityName: document.getElementById("cityName"),
+        cityText: document.getElementById("cityText"),
+        hand: document.getElementById("handZone"),
+        log: document.getElementById("logText")
+      };
+
+      const state = {
+        index: 0,
+        troops: 8600,
+        food: 4200,
+        coin: 2800,
+        tactics: 2,
+        hand: [],
+        selectedCard: 0,
+        moving: false,
+        tacticCommitted: false,
+        chains: 0
+      };
+
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.Fog(0x080b13, 18, 42);
+      const renderer = new THREE.WebGLRenderer({ canvas: els.canvas, antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      const camera = new THREE.PerspectiveCamera(43, 1, 0.1, 100);
+      const cameraTarget = new THREE.Vector3(0, 0.6, 0);
+      const cameraHome = new THREE.Vector3(10.5, 12, 13.5);
+      const clock = new THREE.Clock();
+      const path = makePath(cities.length);
+      const cityGroups = [];
+      const routeSegments = [];
+      let monarchFlag;
+      let moveTween = null;
+      let diceTween = null;
+
+      setup();
+      drawHand();
+      resize();
+      renderHud();
+      animate();
+
+      window.addEventListener("resize", resize);
+      els.draw.addEventListener("click", drawHand);
+      els.roll.addEventListener("click", roll);
+      els.tactic.addEventListener("click", commitTactic);
+      els.camera.addEventListener("click", resetCamera);
+      els.occupy.addEventListener("click", occupyCity);
+      els.garrison.addEventListener("click", garrisonCity);
+      els.battle.addEventListener("click", battleCity);
+
+      function setup() {
+        scene.add(new THREE.HemisphereLight(0x9ecfff, 0x171018, 1.25));
+        const key = new THREE.DirectionalLight(0xfff1d2, 2.4);
+        key.position.set(7, 15, 9);
+        key.castShadow = true;
+        key.shadow.mapSize.set(2048, 2048);
+        key.shadow.camera.left = -18;
+        key.shadow.camera.right = 18;
+        key.shadow.camera.top = 18;
+        key.shadow.camera.bottom = -18;
+        scene.add(key);
+
+        const ground = new THREE.Mesh(
+          new THREE.CylinderGeometry(15.8, 17, 0.62, 8),
+          new THREE.MeshStandardMaterial({ color: 0x17202b, roughness: 0.74, metalness: 0.24 })
+        );
+        ground.position.y = -0.36;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        const center = new THREE.Mesh(
+          new THREE.BoxGeometry(8.4, 0.28, 5.1),
+          new THREE.MeshStandardMaterial({ color: 0x202b37, roughness: 0.68, metalness: 0.32 })
+        );
+        center.receiveShadow = true;
+        scene.add(center);
+
+        createRouteSegments();
+        createCities();
+        createCenterCamp();
+        createMonarchFlag();
+        resetCamera();
+      }
+
+      function makePath(count) {
+        const points = [];
+        for (let i = 0; i < count; i += 1) {
+          const a = (i / count) * Math.PI * 2 - Math.PI / 2;
+          points.push(new THREE.Vector3(Math.cos(a) * 9.4, 0, Math.sin(a) * 6.5));
+        }
+        return points;
+      }
+
+      function createRouteSegments() {
+        path.forEach((point, index) => {
+          const next = path[(index + 1) % path.length];
+          const mid = point.clone().add(next).multiplyScalar(0.5);
+          const length = point.distanceTo(next);
+          const segment = new THREE.Mesh(
+            new THREE.BoxGeometry(0.08, 0.07, length),
+            new THREE.MeshBasicMaterial({ color: 0x8b6d39 })
+          );
+          segment.position.set(mid.x, 0.08, mid.z);
+          segment.rotation.y = Math.atan2(next.x - point.x, next.z - point.z);
+          scene.add(segment);
+          routeSegments.push(segment);
+        });
+      }
+
+      function createCities() {
+        cities.forEach((city, index) => {
+          const pos = path[index];
+          const group = new THREE.Group();
+          const base = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.78, 0.9, 0.28, 6),
+            new THREE.MeshStandardMaterial({ color: ownerColor(city), roughness: 0.46, metalness: 0.22, emissive: ownerColor(city), emissiveIntensity: index === state.index ? 0.45 : 0.14 })
+          );
+          base.position.y = 0.18;
+          base.castShadow = true;
+          base.receiveShadow = true;
+          group.add(base);
+
+          const wall = new THREE.Mesh(
+            new THREE.BoxGeometry(0.92, 0.58, 0.72),
+            new THREE.MeshStandardMaterial({ color: 0xd7c2a1, roughness: 0.62, metalness: 0.08 })
+          );
+          wall.position.y = 0.6;
+          wall.castShadow = true;
+          group.add(wall);
+
+          const roof = new THREE.Mesh(
+            new THREE.ConeGeometry(0.66, 0.42, 4),
+            new THREE.MeshStandardMaterial({ color: 0x5f2730, roughness: 0.5, metalness: 0.16 })
+          );
+          roof.position.y = 1.1;
+          roof.rotation.y = Math.PI / 4;
+          roof.castShadow = true;
+          group.add(roof);
+
+          const flagPole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.95, 8), new THREE.MeshBasicMaterial({ color: 0xf5dca5 }));
+          flagPole.position.set(0.52, 1.05, -0.12);
+          group.add(flagPole);
+
+          const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.26), new THREE.MeshBasicMaterial({ color: ownerColor(city), side: THREE.DoubleSide }));
+          flag.position.set(0.72, 1.32, -0.12);
+          flag.rotation.y = -0.35;
+          group.add(flag);
+
+          const guard = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeLabelTexture(city.garrison ? city.garrison.name : ""), transparent: true, opacity: city.garrison ? 1 : 0 }));
+          guard.position.set(0, 2.02, 0);
+          guard.scale.set(1.35, 0.4, 1);
+          group.add(guard);
+
+          const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeLabelTexture(city.name), transparent: true }));
+          label.position.set(0, 1.62, 0);
+          label.scale.set(1.55, 0.48, 1);
+          group.add(label);
+
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.98, 0.028, 8, 38), new THREE.MeshBasicMaterial({ color: ownerColor(city) }));
+          ring.rotation.x = Math.PI / 2;
+          ring.position.y = 0.08;
+          group.add(ring);
+
+          group.position.copy(pos);
+          group.rotation.y = Math.atan2(-pos.x, -pos.z);
+          group.userData = { base, flag, ring, guard, city };
+          scene.add(group);
+          cityGroups.push(group);
+        });
+      }
+
+      function createCenterCamp() {
+        const camp = new THREE.Group();
+        const platform = new THREE.Mesh(
+          new THREE.CylinderGeometry(2.25, 2.55, 0.42, 6),
+          new THREE.MeshStandardMaterial({ color: 0x31302b, roughness: 0.58, metalness: 0.28 })
+        );
+        platform.receiveShadow = true;
+        camp.add(platform);
+        ["魏", "蜀", "吴"].forEach((name, index) => {
+          const angle = index * Math.PI * 2 / 3 - Math.PI / 2;
+          const tower = new THREE.Mesh(
+            new THREE.BoxGeometry(0.72, 1.25, 0.72),
+            new THREE.MeshStandardMaterial({ color: [0x66c8ff, 0xd95032, 0x68d59c][index], roughness: 0.46, metalness: 0.25 })
+          );
+          tower.position.set(Math.cos(angle) * 1.25, 0.8, Math.sin(angle) * 1.25);
+          tower.castShadow = true;
+          camp.add(tower);
+          const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeLabelTexture(name), transparent: true }));
+          label.position.set(tower.position.x, 1.7, tower.position.z);
+          label.scale.set(0.8, 0.36, 1);
+          camp.add(label);
+        });
+        scene.add(camp);
+      }
+
+      function createMonarchFlag() {
+        monarchFlag = new THREE.Group();
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.58, 0.22, 28), new THREE.MeshStandardMaterial({ color: 0xd6a84f, roughness: 0.34, metalness: 0.32 }));
+        base.position.y = 0.2;
+        base.castShadow = true;
+        monarchFlag.add(base);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.55, 12), new THREE.MeshBasicMaterial({ color: 0xffe2a5 }));
+        pole.position.y = 0.98;
+        monarchFlag.add(pole);
+        const banner = new THREE.Mesh(new THREE.PlaneGeometry(0.82, 0.58), new THREE.MeshBasicMaterial({ color: 0xd95032, side: THREE.DoubleSide }));
+        banner.position.set(0.42, 1.42, 0);
+        banner.rotation.y = -0.2;
+        monarchFlag.add(banner);
+        const mark = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeLabelTexture("刘"), transparent: true }));
+        mark.position.set(0.44, 1.43, 0.04);
+        mark.scale.set(0.54, 0.34, 1);
+        monarchFlag.add(mark);
+        const aura = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.035, 8, 32), new THREE.MeshBasicMaterial({ color: 0xffd36a }));
+        aura.rotation.x = Math.PI / 2;
+        aura.position.y = 0.13;
+        monarchFlag.add(aura);
+        scene.add(monarchFlag);
+        setMonarchTo(0);
+      }
+
+      function makeLabelTexture(text) {
+        const canvas = document.createElement("canvas");
+        canvas.width = 256;
+        canvas.height = 96;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "rgba(16, 18, 24, 0.84)";
+        roundRect(ctx, 16, 18, 224, 56, 12);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(255, 213, 122, 0.78)";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.fillStyle = "#fff1cf";
+        ctx.font = "700 30px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(text, 128, 47);
+        const texture = new THREE.CanvasTexture(canvas);
+        if ("colorSpace" in texture && THREE.SRGBColorSpace) texture.colorSpace = THREE.SRGBColorSpace;
+        else texture.encoding = THREE.sRGBEncoding;
+        return texture;
+      }
+
+      function roundRect(ctx, x, y, width, height, radius) {
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.arcTo(x + width, y, x + width, y + height, radius);
+        ctx.arcTo(x + width, y + height, x, y + height, radius);
+        ctx.arcTo(x, y + height, x, y, radius);
+        ctx.arcTo(x, y, x + width, y, radius);
+        ctx.closePath();
+      }
+
+      function drawHand() {
+        state.hand = shuffle(heroes).slice(0, 3);
+        state.selectedCard = 0;
+        state.tacticCommitted = false;
+        els.phase.textContent = "已抽武将";
+        els.log.textContent = `本回合抽到 ${state.hand.map(card => card.name).join("、")}。选择一张用于驻守或攻城。`;
+        renderHud();
+      }
+
+      function shuffle(list) {
+        return [...list].sort(() => Math.random() - 0.5);
+      }
+
+      function roll() {
+        if (state.moving) return;
+        if (state.hand.length === 0) drawHand();
+        const value = Math.floor(Math.random() * 6) + 1;
+        els.dice.textContent = value;
+        els.phase.textContent = "君主行军";
+        diceTween = { start: performance.now(), duration: 760 };
+        const targets = [];
+        for (let i = 1; i <= value; i += 1) targets.push((state.index + i) % cities.length);
+        moveTween = { targets, step: 0, from: monarchFlag.position.clone(), to: monarchPosition(targets[0]), start: performance.now() + 260, duration: 260 };
+        state.moving = true;
+      }
+
+      function advanceMove(now) {
+        if (!moveTween || now < moveTween.start) return;
+        const t = Math.min((now - moveTween.start) / moveTween.duration, 1);
+        const eased = 1 - Math.pow(1 - t, 4);
+        monarchFlag.position.lerpVectors(moveTween.from, moveTween.to, eased);
+        monarchFlag.position.y += Math.sin(t * Math.PI) * 0.32;
+        if (t < 1) return;
+        setActiveCity(moveTween.targets[moveTween.step]);
+        moveTween.step += 1;
+        if (moveTween.step >= moveTween.targets.length) {
+          moveTween = null;
+          state.moving = false;
+          resolveArrival();
+          return;
+        }
+        moveTween.from = monarchFlag.position.clone();
+        moveTween.to = monarchPosition(moveTween.targets[moveTween.step]);
+        moveTween.start = now;
+      }
+
+      function resolveArrival() {
+        const city = cities[state.index];
+        els.phase.textContent = "抵达城池";
+        if (city.owner === "neutral") {
+          els.log.textContent = `抵达空城 ${city.name}。可以直接占据，也可以保留行动。`;
+        } else if (city.owner === "shu") {
+          els.log.textContent = `回到己方城池 ${city.name}。可以投放一名手牌武将作为守城英雄。`;
+          collectCity(city);
+        } else if (city.garrison) {
+          els.log.textContent = `${city.name} 由 ${FACTIONS[city.owner].label} 占据，守将 ${city.garrison.name} 坐镇。选择手牌后可攻城。`;
+        } else {
+          els.log.textContent = `${city.name} 已被 ${FACTIONS[city.owner].label} 占据但暂无守将，可消耗兵粮夺城。`;
+        }
+        renderHud();
+      }
+
+      function collectCity(city) {
+        state.coin += 90 + city.level * 50;
+        state.food += city.type === "粮城" ? 260 : 90;
+      }
+
+      function occupyCity() {
+        const city = cities[state.index];
+        if (city.owner !== "neutral" && city.owner !== "shu") {
+          els.log.textContent = `${city.name} 已被敌方占据，需要攻城才能夺取。`;
+          return;
+        }
+        city.owner = "shu";
+        city.level = Math.max(city.level, 1);
+        state.coin += 120;
+        els.log.textContent = `占据 ${city.name}，获得 120 铜钱。若连续占据相邻 3 城，会自动升级城池规模。`;
+        updateChains();
+        refreshCityMeshes();
+        renderHud();
+      }
+
+      function garrisonCity() {
+        const city = cities[state.index];
+        const card = state.hand[state.selectedCard];
+        if (city.owner !== "shu") {
+          els.log.textContent = "只能在己方城池投放守城英雄。";
+          return;
+        }
+        if (!card) {
+          els.log.textContent = "本回合没有可驻守的武将手牌。";
+          return;
+        }
+        city.garrison = card;
+        state.hand.splice(state.selectedCard, 1);
+        state.selectedCard = 0;
+        els.log.textContent = `${card.name} 驻守 ${city.name}。敌方抵达时必须先击败守将。`;
+        refreshCityMeshes();
+        renderHud();
+      }
+
+      function battleCity() {
+        const city = cities[state.index];
+        const attacker = state.hand[state.selectedCard];
+        if (city.owner === "neutral" || city.owner === "shu") {
+          els.log.textContent = "这里只有空城或己方城池，不需要攻城。";
+          return;
+        }
+        if (!attacker) {
+          els.log.textContent = "先抽武将，并选择一张手牌作为出战英雄。";
+          return;
+        }
+        const defender = city.garrison || { name: "守军", power: 66, skill: "城防" };
+        const troopSpend = Math.min(state.troops, 900);
+        const foodSpend = Math.min(state.food, 520);
+        const tacticBonus = state.tacticCommitted ? 18 : 0;
+        const attack = attacker.power + Math.round(troopSpend / 90) + Math.round(foodSpend / 130) + tacticBonus;
+        const defense = defender.power + city.level * 10 + (city.type === "关隘" ? 8 : 0);
+        state.troops -= troopSpend;
+        state.food -= foodSpend;
+        state.hand.splice(state.selectedCard, 1);
+        state.selectedCard = 0;
+        state.tacticCommitted = false;
+
+        if (attack >= defense) {
+          city.owner = "shu";
+          city.garrison = null;
+          city.level = Math.max(city.level - 1, 1);
+          state.coin += 180;
+          els.log.textContent = `${attacker.name} 攻破 ${city.name}！进攻 ${attack} 对防守 ${defense}，城池归蜀。`;
+        } else {
+          state.troops = Math.max(0, state.troops - 380);
+          els.log.textContent = `${attacker.name} 攻城失败。进攻 ${attack} 对防守 ${defense}，额外损失 380 兵力。`;
+        }
+        updateChains();
+        refreshCityMeshes();
+        renderHud();
+      }
+
+      function commitTactic() {
+        if (state.tactics <= 0) {
+          els.log.textContent = "战术牌不足。";
+          return;
+        }
+        if (state.tacticCommitted) {
+          els.log.textContent = "本次攻城已经投入战术牌。";
+          return;
+        }
+        state.tactics -= 1;
+        state.tacticCommitted = true;
+        els.log.textContent = "已投入战术牌，下一次攻城获得 +18 战力。";
+        renderHud();
+      }
+
+      function updateChains() {
+        let chains = 0;
+        cities.forEach((city, index) => {
+          const trio = [city, cities[(index + 1) % cities.length], cities[(index + 2) % cities.length]];
+          if (trio.every(item => item.owner === "shu")) {
+            chains += 1;
+            trio.forEach(item => { item.level = Math.max(item.level, 2); });
+          }
+        });
+        state.chains = chains;
+      }
+
+      function setActiveCity(index) {
+        state.index = index;
+        cityGroups.forEach((group, i) => {
+          group.userData.base.material.emissiveIntensity = i === index ? 0.56 : 0.14;
+          group.userData.ring.scale.setScalar(i === index ? 1.28 : 1);
+        });
+      }
+
+      function refreshCityMeshes() {
+        cityGroups.forEach((group, index) => {
+          const city = cities[index];
+          const color = ownerColor(city);
+          group.userData.base.material.color.setHex(color);
+          group.userData.base.material.emissive.setHex(color);
+          group.userData.flag.material.color.setHex(color);
+          group.userData.ring.material.color.setHex(color);
+          group.scale.setScalar(1 + city.level * 0.08);
+          if (city.garrison) {
+            group.userData.guard.material.map = makeLabelTexture(city.garrison.name);
+            group.userData.guard.material.opacity = 1;
+          } else {
+            group.userData.guard.material.opacity = 0;
+          }
+        });
+        routeSegments.forEach((segment, index) => {
+          const a = cities[index];
+          const b = cities[(index + 1) % cities.length];
+          segment.material.color.setHex(a.owner === "shu" && b.owner === "shu" ? 0xd95032 : 0x8b6d39);
+        });
+      }
+
+      function ownerColor(city) {
+        return FACTIONS[city.owner].color;
+      }
+
+      function setMonarchTo(index) {
+        monarchFlag.position.copy(monarchPosition(index));
+      }
+
+      function monarchPosition(index) {
+        const pos = path[index].clone();
+        const outward = pos.clone().normalize().multiplyScalar(0.9);
+        return pos.add(outward).setY(0.28);
+      }
+
+      function renderHud() {
+        const city = cities[state.index];
+        els.cityStat.textContent = city.name;
+        els.troop.textContent = state.troops.toLocaleString("zh-CN");
+        els.food.textContent = state.food.toLocaleString("zh-CN");
+        els.coin.textContent = state.coin.toLocaleString("zh-CN");
+        els.tacticStat.textContent = state.tactics;
+        els.chain.textContent = state.chains;
+        els.cityType.textContent = `${city.type} · ${FACTIONS[city.owner].label} · Lv.${city.level}`;
+        els.cityName.textContent = city.name;
+        els.cityText.textContent = `${city.text}${city.garrison ? ` 守城英雄：${city.garrison.name}，战力 ${city.garrison.power}。` : " 当前暂无守城英雄。"}`;
+        els.occupy.disabled = state.moving || (city.owner !== "neutral" && city.owner !== "shu");
+        els.garrison.disabled = state.moving || city.owner !== "shu" || state.hand.length === 0;
+        els.battle.disabled = state.moving || city.owner === "neutral" || city.owner === "shu" || state.hand.length === 0;
+        els.tactic.disabled = state.tactics <= 0 || state.tacticCommitted;
+        renderHand();
+      }
+
+      function renderHand() {
+        els.hand.innerHTML = "";
+        state.hand.forEach((card, index) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = `hand-card${index === state.selectedCard ? " is-selected" : ""}`;
+          button.innerHTML = `<span>${card.troop} · 战力 ${card.power}</span><strong>${card.name}</strong><small>${card.skill}</small>`;
+          button.addEventListener("click", () => {
+            state.selectedCard = index;
+            renderHud();
+          });
+          els.hand.appendChild(button);
+        });
+        if (state.hand.length === 0) {
+          const empty = document.createElement("button");
+          empty.type = "button";
+          empty.className = "hand-card";
+          empty.disabled = true;
+          empty.innerHTML = "<span>手牌为空</span><strong>点击抽武将</strong><small>每回合抽 3 张，用于攻城或驻守。</small>";
+          els.hand.appendChild(empty);
+        }
+      }
+
+      function resetCamera() {
+        camera.position.copy(cameraHome);
+        camera.lookAt(cameraTarget);
+      }
+
+      function resize() {
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+        renderer.setSize(width, height, false);
+        camera.aspect = width / height;
+        camera.updateProjectionMatrix();
+      }
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const now = performance.now();
+        const elapsed = clock.getElapsedTime();
+        advanceMove(now);
+        if (diceTween) {
+          const t = Math.min((now - diceTween.start) / diceTween.duration, 1);
+          els.dice.style.transform = `rotate(${Math.round(t * 720)}deg) scale(${1 + Math.sin(t * Math.PI) * .08})`;
+          if (t >= 1) {
+            diceTween = null;
+            els.dice.style.transform = "";
+          }
+        }
+        cityGroups.forEach((group, index) => {
+          group.userData.ring.position.y = 0.08 + Math.sin(elapsed * 2.2 + index) * 0.015;
+        });
+        monarchFlag.rotation.y = Math.sin(elapsed * 1.2) * 0.06;
+        camera.position.lerp(new THREE.Vector3(cameraHome.x, cameraHome.y + Math.sin(elapsed * .35) * .25, cameraHome.z), .015);
+        camera.lookAt(cameraTarget);
+        renderer.render(scene, camera);
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,1637 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>三国大富翁 · 卡牌闭环 V2</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0d1218;
+      --panel: #172029;
+      --panel-2: #202a34;
+      --panel-3: #111820;
+      --line: rgba(239, 225, 188, .18);
+      --text: #f7efd8;
+      --muted: #b8ae9a;
+      --gold: #f1c75b;
+      --wu: #d85343;
+      --wei: #5aa2d6;
+      --paper: #e8d7ad;
+      --road: #848c89;
+      --field: #d7c55e;
+      --camp: #b4774f;
+      --event: #74a99f;
+      --plunder: #cd604c;
+      --rare-gold: #f5c451;
+      --rare-purple: #a66cff;
+      --rare-blue: #55a9ff;
+      --rare-green: #5fcf89;
+      --rare-gray: #a9adaf;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-width: 1220px;
+      min-height: 100vh;
+      overflow: hidden;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 48% 35%, rgba(116, 169, 159, .18), transparent 34%),
+        linear-gradient(135deg, #0d1218 0%, #17202a 52%, #090d12 100%);
+    }
+
+    button {
+      border: 0;
+      border-radius: 8px;
+      font: inherit;
+      font-weight: 850;
+      cursor: pointer;
+      transition: transform .16s ease, filter .16s ease, opacity .16s ease, border-color .16s ease;
+    }
+
+    button:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.05); }
+    button:disabled { cursor: not-allowed; opacity: .45; }
+    button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+    .app {
+      height: 100vh;
+      display: grid;
+      grid-template-columns: 1fr 330px;
+      grid-template-rows: 76px 1fr 206px;
+      gap: 12px;
+      padding: 12px;
+    }
+
+    .topbar,
+    .board-wrap,
+    .side,
+    .handbar {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(23, 32, 41, .96);
+      box-shadow: 0 10px 8px rgba(0, 0, 0, .24);
+    }
+
+    .topbar {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 10px 14px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 330px;
+    }
+
+    .seal {
+      width: 46px;
+      height: 46px;
+      display: grid;
+      place-items: center;
+      border-radius: 8px;
+      background: linear-gradient(145deg, #d6523f, #842a23);
+      color: #ffe5a0;
+      font-size: 24px;
+      font-weight: 950;
+      box-shadow: inset 0 -5px 0 rgba(0, 0, 0, .18);
+    }
+
+    .brand h1 {
+      margin: 0 0 3px;
+      font-size: 20px;
+    }
+
+    .brand span,
+    .small {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .resource-strip {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+    }
+
+    .resource {
+      border: 1px solid rgba(255, 255, 255, .08);
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: rgba(255, 255, 255, .04);
+    }
+
+    .resource span {
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .resource b {
+      display: block;
+      margin-top: 2px;
+      color: #fff1bd;
+      font-size: 18px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .board-wrap {
+      position: relative;
+      overflow: hidden;
+      background:
+        linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px),
+        linear-gradient(0deg, rgba(255,255,255,.035) 1px, transparent 1px),
+        radial-gradient(circle at 50% 47%, rgba(241, 199, 91, .1), transparent 44%),
+        #121a23;
+      background-size: 30px 30px, 30px 30px, auto, auto;
+    }
+
+    .route-line {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 668px;
+      height: 344px;
+      transform: translate(-50%, -50%);
+      border: 7px solid rgba(239, 225, 188, .11);
+      border-radius: 18px;
+      pointer-events: none;
+    }
+
+    .board {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 712px;
+      height: 384px;
+      transform: translate(-50%, -50%);
+      display: grid;
+      grid-template-columns: repeat(9, 72px);
+      grid-template-rows: repeat(7, 48px);
+      gap: 8px;
+    }
+
+    .center-panel {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 430px;
+      transform: translate(-50%, -50%);
+      border: 1px solid rgba(239, 225, 188, .16);
+      border-radius: 8px;
+      padding: 16px;
+      background: rgba(12, 17, 23, .74);
+      pointer-events: none;
+    }
+
+    .center-panel h2 {
+      margin: 0 0 8px;
+      font-size: 19px;
+    }
+
+    .center-panel p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.65;
+    }
+
+    .tile {
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      border: 1px solid rgba(12, 16, 20, .58);
+      border-radius: 8px;
+      background: var(--road);
+      box-shadow: inset 0 -5px 0 rgba(0, 0, 0, .14);
+      color: #241b12;
+    }
+
+    .tile::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      background:
+        linear-gradient(135deg, rgba(255,255,255,.16), transparent 34%),
+        linear-gradient(315deg, rgba(0,0,0,.15), transparent 48%);
+    }
+
+    .tile::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      border: 2px solid transparent;
+      border-radius: 8px;
+      pointer-events: none;
+    }
+
+    .tile.focus::after {
+      border-color: rgba(255, 247, 217, .82);
+      box-shadow: inset 0 0 0 2px rgba(255,255,255,.16);
+    }
+
+    .tile.city { background: var(--paper); }
+    .tile.start { background: #c79c52; }
+    .tile.field { background: var(--field); }
+    .tile.barrack { background: var(--camp); }
+    .tile.item { background: #b38cc7; }
+    .tile.recruit { background: #9068c9; }
+    .tile.plunder { background: var(--plunder); }
+    .tile.event { background: var(--event); }
+    .tile.pass { background: #766d64; }
+    .tile.owner-wu { background: #d45a49; }
+    .tile.owner-wei { background: #5e9bc7; }
+
+    .tile-inner {
+      position: relative;
+      z-index: 2;
+      height: 100%;
+      display: grid;
+      place-items: center;
+      padding: 7px 6px;
+      text-align: center;
+    }
+
+    .icon {
+      display: none;
+    }
+
+    .tile-name {
+      width: 100%;
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      font-size: 13px;
+      line-height: 1.18;
+      font-weight: 900;
+    }
+
+    .tile-meta {
+      position: absolute;
+      right: 5px;
+      top: 5px;
+      z-index: 5;
+      display: flex;
+      gap: 3px;
+      align-items: center;
+    }
+
+    .flag,
+    .level {
+      min-width: 18px;
+      height: 16px;
+      display: grid;
+      place-items: center;
+      border-radius: 3px;
+      color: #fff4d5;
+      font-size: 10px;
+      font-weight: 950;
+      background: rgba(20, 14, 10, .74);
+    }
+
+    .flag.wu { background: #9f2f27; }
+    .flag.wei { background: #2f6792; }
+
+    .pieces {
+      position: absolute;
+      left: 5px;
+      bottom: 5px;
+      z-index: 6;
+      display: flex;
+      gap: 3px;
+    }
+
+    .piece {
+      width: 20px;
+      height: 20px;
+      display: grid;
+      place-items: center;
+      border: 2px solid rgba(255,255,255,.84);
+      border-radius: 50%;
+      color: white;
+      font-size: 11px;
+      font-weight: 950;
+      box-shadow: 0 4px 7px rgba(0,0,0,.3);
+    }
+
+    .piece.wu { background: #c83a31; }
+    .piece.wei { background: #327bad; }
+
+    .city-marker {
+      position: absolute;
+      z-index: 8;
+      width: 64px;
+      height: 50px;
+      border: 1px solid rgba(239, 225, 188, .28);
+      border-radius: 8px;
+      padding: 6px 5px 5px;
+      color: #f7efd8;
+      background: rgba(20, 15, 11, .78);
+      box-shadow: 0 6px 8px rgba(0, 0, 0, .26);
+      transform: translate(-50%, -50%);
+    }
+
+    .city-marker.wu {
+      border-color: rgba(216, 83, 67, .72);
+      background: rgba(91, 31, 27, .88);
+    }
+
+    .city-marker.wei {
+      border-color: rgba(90, 162, 214, .72);
+      background: rgba(28, 64, 88, .88);
+    }
+
+    .city-model {
+      position: relative;
+      width: 38px;
+      height: 22px;
+      margin: 0 auto 3px;
+      border-radius: 3px 3px 2px 2px;
+      background: #6a3f27;
+      box-shadow:
+        0 -8px 0 -3px #21150f,
+        -13px 7px 0 -7px #7b4a2e,
+        13px 7px 0 -7px #7b4a2e;
+    }
+
+    .city-marker-name {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 11px;
+      font-weight: 950;
+    }
+
+    .city-marker-level {
+      position: absolute;
+      right: 4px;
+      top: 4px;
+      min-width: 18px;
+      height: 16px;
+      display: grid;
+      place-items: center;
+      border-radius: 3px;
+      background: rgba(255, 239, 188, .9);
+      color: #332112;
+      font-size: 10px;
+      font-weight: 950;
+    }
+
+    .side {
+      grid-row: 2 / 4;
+      display: grid;
+      grid-template-rows: auto 1fr;
+      gap: 12px;
+      min-height: 0;
+      padding: 12px;
+    }
+
+    .panel {
+      border: 1px solid rgba(255,255,255,.08);
+      border-radius: 8px;
+      background: rgba(255,255,255,.04);
+      padding: 12px;
+      min-height: 0;
+    }
+
+    .panel h2 {
+      margin: 0 0 10px;
+      font-size: 15px;
+    }
+
+    .players {
+      display: grid;
+      gap: 9px;
+    }
+
+    .player {
+      border: 1px solid rgba(255,255,255,.08);
+      border-radius: 8px;
+      padding: 9px;
+      background: rgba(0,0,0,.16);
+    }
+
+    .player.active { border-color: rgba(241, 199, 91, .7); }
+    .player-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 7px;
+      font-weight: 900;
+    }
+
+    .avatar {
+      width: 28px;
+      height: 28px;
+      display: inline-grid;
+      place-items: center;
+      margin-right: 7px;
+      border-radius: 50%;
+      color: white;
+      font-weight: 950;
+    }
+
+    .avatar.wu { background: var(--wu); }
+    .avatar.wei { background: var(--wei); }
+
+    .follower-mini {
+      display: flex;
+      gap: 6px;
+    }
+
+    .mini-card {
+      flex: 1;
+      min-height: 38px;
+      border: 1px solid rgba(255,255,255,.08);
+      border-radius: 6px;
+      padding: 5px;
+      color: #efe4c7;
+      background: rgba(255,255,255,.05);
+      font-size: 12px;
+    }
+
+    .tile-detail {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.6;
+      margin-bottom: 12px;
+    }
+
+    .tile-detail strong {
+      display: block;
+      color: var(--text);
+      font-size: 18px;
+      margin-bottom: 4px;
+    }
+
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .tag {
+      border: 1px solid rgba(255,255,255,.1);
+      border-radius: 999px;
+      padding: 4px 8px;
+      color: #f3e6c8;
+      background: rgba(0,0,0,.18);
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .log {
+      overflow: auto;
+      min-height: 0;
+      padding-right: 4px;
+    }
+
+    .log-item {
+      border-bottom: 1px solid rgba(255,255,255,.07);
+      padding: 8px 0;
+      color: #d8ceb4;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .handbar {
+      grid-column: 1;
+      grid-row: 3;
+      display: grid;
+      grid-template-columns: 250px 1fr 250px;
+      gap: 12px;
+      padding: 12px;
+      min-height: 0;
+    }
+
+    .lord-panel,
+    .action-panel {
+      border: 1px solid rgba(255,255,255,.08);
+      border-radius: 8px;
+      background: rgba(255,255,255,.04);
+      padding: 10px;
+    }
+
+    .lord-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+      font-weight: 950;
+    }
+
+    .follow-slots {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .follow-slot {
+      min-height: 74px;
+      border: 1px dashed rgba(239,225,188,.28);
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      padding: 8px;
+      color: var(--muted);
+      text-align: center;
+      font-size: 12px;
+      background: rgba(0,0,0,.14);
+    }
+
+    .hand-area {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,.08);
+      border-radius: 8px;
+      background:
+        radial-gradient(ellipse at 50% 100%, rgba(241,199,91,.14), transparent 52%),
+        rgba(0,0,0,.16);
+    }
+
+    .hand-title {
+      position: absolute;
+      left: 12px;
+      top: 10px;
+      color: var(--muted);
+      font-size: 13px;
+      z-index: 4;
+    }
+
+    .cards {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 10px;
+      width: 100%;
+      height: 158px;
+    }
+
+    .card {
+      position: absolute;
+      bottom: 0;
+      width: 104px;
+      height: 142px;
+      border: 1px solid rgba(255,255,255,.14);
+      border-radius: 8px;
+      padding: 10px;
+      background: linear-gradient(180deg, #f0e2bf, #cda66a);
+      color: #23170d;
+      box-shadow: 0 8px 8px rgba(0,0,0,.24);
+      transform-origin: 50% 130%;
+      transition: transform .18s ease, bottom .18s ease, filter .18s ease;
+      text-align: left;
+    }
+
+    .card:hover {
+      bottom: 18px;
+      filter: brightness(1.05);
+      z-index: 9;
+    }
+
+    .card.item {
+      background: linear-gradient(180deg, #d6e8ef, #87b5c6);
+    }
+
+    .card.fatigued {
+      filter: grayscale(.6) brightness(.72);
+    }
+
+    .card-type {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #5a3921;
+      font-size: 11px;
+      font-weight: 900;
+    }
+
+    .card-name {
+      margin: 10px 0 6px;
+      font-size: 18px;
+      font-weight: 950;
+    }
+
+    .card-desc {
+      color: #4b3726;
+      font-size: 12px;
+      line-height: 1.35;
+    }
+
+    .rarity {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      display: inline-block;
+      box-shadow: 0 0 0 2px rgba(255,255,255,.28);
+    }
+
+    .rarity.SSS { background: var(--rare-gold); }
+    .rarity.S { background: var(--rare-purple); }
+    .rarity.A { background: var(--rare-blue); }
+    .rarity.B { background: var(--rare-green); }
+    .rarity.C { background: var(--rare-gray); }
+
+    .action-panel {
+      display: grid;
+      grid-template-columns: 86px 1fr;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .dice {
+      width: 80px;
+      height: 80px;
+      display: grid;
+      place-items: center;
+      border-radius: 8px;
+      background: #f4ead1;
+      color: #15100a;
+      font-size: 34px;
+      font-weight: 950;
+      box-shadow: inset 0 -8px 0 rgba(0,0,0,.13);
+    }
+
+    .action-buttons {
+      display: grid;
+      gap: 8px;
+    }
+
+    .primary { height: 38px; color: #17100a; background: var(--gold); }
+    .secondary { height: 38px; color: #102016; background: #69c38b; }
+    .danger { height: 38px; color: #fff6e6; background: var(--plunder); }
+
+    .modal {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: none;
+      place-items: center;
+      background: rgba(3, 6, 9, .66);
+    }
+
+    .modal.show { display: grid; }
+
+    .modal-card {
+      width: min(780px, calc(100vw - 64px));
+      border: 1px solid rgba(241,199,91,.34);
+      border-radius: 8px;
+      background: #1c2630;
+      padding: 18px;
+      box-shadow: 0 24px 70px rgba(0,0,0,.52);
+    }
+
+    .modal-card h2 {
+      margin: 0 0 6px;
+      font-size: 22px;
+    }
+
+    .modal-card p {
+      margin: 0 0 16px;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+
+    .choice-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .choice {
+      min-height: 122px;
+      border: 1px solid rgba(255,255,255,.1);
+      border-radius: 8px;
+      padding: 12px;
+      background: rgba(239,225,188,.08);
+      color: var(--text);
+      text-align: left;
+    }
+
+    .choice b {
+      display: block;
+      margin-bottom: 7px;
+      color: #ffe1a0;
+      font-size: 17px;
+    }
+
+    .choice span {
+      color: #d8ccb0;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .slot-wheel,
+    .drum,
+    .plinko {
+      height: 120px;
+      display: grid;
+      place-items: center;
+      margin-bottom: 14px;
+      border: 1px solid rgba(255,255,255,.08);
+      border-radius: 8px;
+      background: rgba(0,0,0,.18);
+      color: #ffe0a0;
+      font-size: 30px;
+      font-weight: 950;
+    }
+
+    .balls {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .ball {
+      min-height: 126px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,.16);
+      background:
+        radial-gradient(circle at 38% 26%, rgba(255,255,255,.7), transparent 16%),
+        radial-gradient(circle, rgba(255,255,255,.2), rgba(255,255,255,.06));
+      color: var(--text);
+      padding: 12px;
+    }
+
+    .ball-dots {
+      display: flex;
+      gap: 7px;
+      justify-content: center;
+      margin: 12px 0;
+    }
+
+    .reward-fly {
+      position: fixed;
+      z-index: 80;
+      pointer-events: none;
+      color: #ffe38d;
+      font-weight: 950;
+      animation: fly .72s ease-out forwards;
+    }
+
+    @keyframes fly {
+      from { transform: translateY(0) scale(1); opacity: 1; }
+      to { transform: translateY(-44px) scale(1.12); opacity: 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: .01ms !important;
+        transition-duration: .01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="seal">吴</div>
+        <div>
+          <h1>三国大富翁 · 卡牌闭环 V2</h1>
+          <span>掷骰资源、城池养成、武将手牌、社交掠夺</span>
+        </div>
+      </div>
+      <div class="resource-strip" id="resourceStrip"></div>
+    </header>
+
+    <main class="board-wrap">
+      <div class="route-line"></div>
+      <div class="center-panel">
+        <h2>胜利目标：霸业值 100</h2>
+        <p>资源格必触发短小游戏。每次经过都城补给 1 张武将牌和 2 张道具牌。武将可跟随君主或派驻守城，城池被攻下会扣霸业。</p>
+      </div>
+      <div class="board" id="board"></div>
+    </main>
+
+    <aside class="side">
+      <section class="panel">
+        <h2>玩家列表</h2>
+        <div class="players" id="players"></div>
+      </section>
+      <section class="panel log">
+        <div class="tile-detail" id="tileDetail"></div>
+        <div id="log"></div>
+      </section>
+    </aside>
+
+    <footer class="handbar">
+      <section class="lord-panel">
+        <div class="lord-title"><span class="avatar wu">吴</span><span>当前君主</span></div>
+        <div class="follow-slots" id="followSlots"></div>
+        <div class="small" style="margin-top:9px">跟随上限 2 名。点击手牌武将可设为跟随或派驻守城。</div>
+      </section>
+
+      <section class="hand-area">
+        <div class="hand-title">手牌 0 / 5</div>
+        <div class="cards" id="cards"></div>
+      </section>
+
+      <section class="action-panel">
+        <div class="dice" id="dice">?</div>
+        <div class="action-buttons">
+          <button class="primary" id="rollBtn" type="button">掷骰前进</button>
+          <button class="secondary" id="endBtn" type="button" disabled>结束回合</button>
+          <button class="danger" id="restartBtn" type="button">重开</button>
+        </div>
+      </section>
+    </footer>
+  </div>
+
+  <div class="modal" id="modal">
+    <div class="modal-card">
+      <h2 id="modalTitle"></h2>
+      <p id="modalText"></p>
+      <div id="miniGame"></div>
+      <div class="choice-grid" id="choiceGrid"></div>
+    </div>
+  </div>
+
+  <script>
+    const coords = [
+      [0,0],[1,0],[2,0],[3,0],[4,0],[5,0],[6,0],[7,0],[8,0],
+      [8,1],[8,2],[8,3],[8,4],[8,5],
+      [8,6],[7,6],[6,6],[5,6],[4,6],[3,6],[2,6],[1,6],[0,6],
+      [0,5],[0,4],[0,3],[0,2],[0,1]
+    ];
+
+    const tiles = [
+      ["start","建业都亭"],["road","商道"],["city","建业一"],["field","粮车"],["item","军械库"],["city","建业二"],["pass","江防关"],
+      ["barrack","募兵营"],["event","巡查"],["city","建业三"],["plunder","夜袭"],["city","吴郡"],["event","军令"],["field","屯田"],
+      ["event","军议"],["city","柴桑"],["recruit","招贤馆"],["city","庐江"],["barrack","校场"],["item","谋士献策"],["city","武昌"],
+      ["field","粮仓"],["pass","山口关"],["city","丹阳"],["plunder","劫营"],["road","驿道"],["recruit","酒馆会贤"],["event","风云"]
+    ].map(([type, name], index) => ({ type, name, index, x: coords[index][0], y: coords[index][1] }));
+
+    const heroPool = [
+      { id:"zhouyu", name:"周瑜", rarity:"SSS", atk:9, def:7, cost:{coins:420, troops:160}, fame:22, skill:"攻城火攻，胜利时额外削弱城防。" },
+      { id:"guanyu", name:"关羽", rarity:"SSS", atk:10, def:8, cost:{coins:520, troops:220}, fame:35, skill:"高名望武将，攻守第一轮伤害提高。" },
+      { id:"zhaoyun", name:"赵云", rarity:"S", atk:8, def:8, cost:{coins:380, troops:160}, fame:24, skill:"跟随时踩敌城少损失兵力。" },
+      { id:"luxun", name:"陆逊", rarity:"S", atk:8, def:7, cost:{coins:360, troops:140}, fame:20, skill:"经过都城时城池产出提高。" },
+      { id:"ganning", name:"甘宁", rarity:"A", atk:7, def:5, cost:{coins:280, troops:120}, fame:12, skill:"掠夺格额外夺取铜钱。" },
+      { id:"lvmeng", name:"吕蒙", rarity:"A", atk:6, def:8, cost:{coins:280, troops:120}, fame:14, skill:"守城时提高城池血量。" },
+      { id:"huangzhong", name:"黄忠", rarity:"B", atk:6, def:5, cost:{coins:220, troops:90}, fame:8, skill:"弓兵策略胜利时额外伤害。" },
+      { id:"chengpu", name:"程普", rarity:"B", atk:5, def:6, cost:{coins:190, troops:80}, fame:6, skill:"守城失败少扣霸业。" },
+      { id:"jiangqin", name:"蒋钦", rarity:"C", atk:4, def:4, cost:{coins:150, troops:60}, fame:0, skill:"跟随时资源小游戏保底提高。" },
+      { id:"hansui", name:"韩遂", rarity:"C", atk:4, def:3, cost:{coins:130, troops:60}, fame:0, skill:"低门槛武将，适合早期守城。" }
+    ];
+
+    const itemPool = [
+      { id:"redhare", type:"坐骑", name:"赤兔影", text:"本回合额外前进 2 格。", effect:"move" },
+      { id:"blade", type:"武器", name:"青锋刃", text:"下一次攻城攻击 +3。", effect:"buffAtk" },
+      { id:"raid", type:"掠夺", name:"截粮令", text:"夺取敌方 180 粮草。", effect:"stealFood" },
+      { id:"scheme", type:"计谋", name:"离间计", text:"敌方随机城池守将疲劳 1 回合。", effect:"scheme" },
+      { id:"horse", type:"坐骑", name:"的卢", text:"踩敌城时免除一半损耗。", effect:"shield" },
+      { id:"fire", type:"计谋", name:"火攻书", text:"下一次攻城固定选骑兵并加伤。", effect:"fire" }
+    ];
+
+    const state = {
+      current:"wu",
+      acted:false,
+      rolling:false,
+      focus:0,
+      dice:0,
+      turn:1,
+      pendingAtkBuff:0,
+      shield:false,
+      players:{
+        wu:{ name:"玩家", faction:"吴", color:"wu", pos:0, coins:1200, food:900, troops:850, fame:10, hand:[], followers:[], bankrupt:false },
+        wei:{ name:"AI 曹魏", faction:"魏", color:"wei", pos:14, coins:1200, food:900, troops:850, fame:10, hand:[], followers:[], bankrupt:false }
+      },
+      cities:{}
+    };
+
+    tiles.forEach(tile => {
+      if (tile.type === "city") state.cities[tile.index] = { owner:null, level:1, base: tile.name.includes("建业") ? 3 : 2, guard:null };
+    });
+
+    const $ = selector => document.querySelector(selector);
+    const board = $("#board");
+    const modal = $("#modal");
+    const modalTitle = $("#modalTitle");
+    const modalText = $("#modalText");
+    const miniGame = $("#miniGame");
+    const choiceGrid = $("#choiceGrid");
+    const log = $("#log");
+
+    function enemy(key){ return key === "wu" ? "wei" : "wu"; }
+    function label(key){ return key === "wu" ? "吴" : "魏"; }
+    function currentPlayer(){ return state.players[state.current]; }
+    function clamp(v){ return Math.max(0, Math.round(v)); }
+
+    function addLog(text) {
+      const item = document.createElement("div");
+      item.className = "log-item";
+      item.textContent = text;
+      log.prepend(item);
+    }
+
+    function gain(player, value) {
+      player.coins = clamp(player.coins + (value.coins || 0));
+      player.food = clamp(player.food + (value.food || 0));
+      player.troops = clamp(player.troops + (value.troops || 0));
+      player.fame = clamp(player.fame + (value.fame || 0));
+    }
+
+    function lose(player, value) {
+      player.coins = clamp(player.coins - (value.coins || 0));
+      player.food = clamp(player.food - (value.food || 0));
+      player.troops = clamp(player.troops - (value.troops || 0));
+      player.fame = clamp(player.fame - (value.fame || 0));
+    }
+
+    function showReward(text) {
+      const fly = document.createElement("div");
+      fly.className = "reward-fly";
+      fly.textContent = text;
+      fly.style.left = `${window.innerWidth / 2 - 40}px`;
+      fly.style.top = "86px";
+      document.body.append(fly);
+      setTimeout(() => fly.remove(), 760);
+    }
+
+    function showModal(title, text, choices, content = "") {
+      modalTitle.textContent = title;
+      modalText.textContent = text;
+      miniGame.innerHTML = content;
+      choiceGrid.innerHTML = "";
+      choices.forEach(choice => {
+        const btn = document.createElement("button");
+        btn.className = "choice";
+        btn.type = "button";
+        btn.innerHTML = `<b>${choice.title}</b><span>${choice.text}</span>`;
+        btn.addEventListener("click", () => {
+          modal.classList.remove("show");
+          choice.onPick?.();
+        });
+        choiceGrid.append(btn);
+      });
+      modal.classList.add("show");
+    }
+
+    function closeModal() {
+      modal.classList.remove("show");
+      miniGame.innerHTML = "";
+      choiceGrid.innerHTML = "";
+    }
+
+    function cityIncome(city) {
+      return {
+        coins: city.base * 42 + city.level * 50,
+        food: city.base * 30 + city.level * 38,
+        troops: city.base * 18 + city.level * 24,
+        fame: city.base + city.level
+      };
+    }
+
+    function cityTax(city) {
+      return {
+        coins: city.base * 45 + city.level * 55,
+        food: city.level * 35,
+        troops: city.level * 34
+      };
+    }
+
+    function getOwnedCities(key) {
+      return Object.entries(state.cities).filter(([, city]) => city.owner === key);
+    }
+
+    function renderResources() {
+      const p = state.players.wu;
+      const resources = [
+        ["铜钱", p.coins], ["兵力", p.troops], ["粮草", p.food], ["霸业", `${p.fame}/100`], ["回合", state.turn]
+      ];
+      $("#resourceStrip").innerHTML = resources.map(([name, value]) => `<div class="resource"><span>${name}</span><b>${value}</b></div>`).join("");
+    }
+
+    function renderBoard() {
+      board.innerHTML = "";
+      tiles.forEach(tile => {
+        const city = state.cities[tile.index];
+        const el = document.createElement("button");
+        el.className = `tile ${tile.type}`;
+        if (city?.owner) el.classList.add(`owner-${city.owner}`);
+        if (state.focus === tile.index) el.classList.add("focus");
+        el.style.gridColumn = tile.x + 1;
+        el.style.gridRow = tile.y + 1;
+        el.type = "button";
+        const pieces = Object.entries(state.players).filter(([, p]) => p.pos === tile.index).map(([key]) => `<span class="piece ${key}">${label(key)}</span>`).join("");
+        el.innerHTML = `
+          <div class="tile-inner"><div class="icon"></div><div class="tile-name">${tile.name}</div></div>
+          <div class="pieces">${pieces}</div>
+        `;
+        el.addEventListener("click", () => { state.focus = tile.index; render(); });
+        board.append(el);
+      });
+      renderCityMarkers();
+    }
+
+    function cityMarkerPosition(tile) {
+      const tileW = 72;
+      const tileH = 48;
+      const gap = 8;
+      let x = tile.x * (tileW + gap) + tileW / 2;
+      let y = tile.y * (tileH + gap) + tileH / 2;
+      const inset = 60;
+      if (tile.y === 0) y += inset;
+      if (tile.y === 6) y -= inset;
+      if (tile.x === 0) x += inset;
+      if (tile.x === 8) x -= inset;
+      return { x, y };
+    }
+
+    function renderCityMarkers() {
+      tiles.filter(tile => tile.type === "city").forEach(tile => {
+        const city = state.cities[tile.index];
+        const pos = cityMarkerPosition(tile);
+        const marker = document.createElement("button");
+        marker.type = "button";
+        marker.className = `city-marker ${city.owner || ""}`;
+        marker.style.left = `${pos.x}px`;
+        marker.style.top = `${pos.y}px`;
+        marker.innerHTML = `
+          <span class="city-marker-level">Lv${city.level}</span>
+          <span class="city-model"></span>
+          <span class="city-marker-name">${city.owner ? label(city.owner) : ""}${tile.name}</span>
+        `;
+        marker.addEventListener("click", () => { state.focus = tile.index; render(); });
+        board.append(marker);
+      });
+    }
+
+    function renderPlayers() {
+      $("#players").innerHTML = Object.entries(state.players).map(([key, p]) => `
+        <div class="player ${key === state.current ? "active" : ""}">
+          <div class="player-head">
+            <span><i class="avatar ${key}">${label(key)}</i>${p.name}</span>
+            <span>${p.fame}/100</span>
+          </div>
+          <div class="small">铜 ${p.coins} · 粮 ${p.food} · 兵 ${p.troops}</div>
+          <div class="follower-mini">
+            ${[0,1].map(i => `<div class="mini-card">${p.followers[i] ? p.followers[i].name : "跟随空位"}</div>`).join("")}
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderDetail() {
+      const tile = tiles[state.focus];
+      const city = state.cities[tile.index];
+      const desc = {
+        start:"经过后结算城池产出。",
+        road:"安全道路，获得少量铜钱。",
+        city:"可占领、升级、驻守武将。敌人踩到会被强征。",
+        field:"粮草小游戏：粮车入仓。",
+        barrack:"兵力小游戏：击鼓募兵。",
+        item:"道具小游戏：军械翻牌。",
+        recruit:"武将小游戏：夹取奖励球后，从 3 名武将中选 1 名。",
+        plunder:"社交掠夺格，夺资源或破坏城池。",
+        event:"随机事件，可能获得或损失资源。",
+        pass:"关隘，按局势给小收益或小损耗。"
+      };
+      const tags = [];
+      if (city) {
+        tags.push(city.owner ? `${label(city.owner)}占领` : "未占领", `等级 ${city.level}`, `天生能力 ${city.base}`);
+        if (city.guard) tags.push(`守将 ${city.guard.name}`);
+        tags.push(`产霸业 ${cityIncome(city).fame}`);
+      }
+      $("#tileDetail").innerHTML = `<strong>${tile.name}</strong>${desc[tile.type] || ""}<div class="tags">${tags.map(t => `<span class="tag">${t}</span>`).join("")}</div>`;
+    }
+
+    function cardHtml(card, index, total) {
+      const center = (total - 1) / 2;
+      const offset = index - center;
+      const left = `calc(50% - 52px + ${offset * 82}px)`;
+      const rotate = offset * 8;
+      const y = Math.abs(offset) * 8;
+      const type = card.cardType === "hero" ? "武将" : card.type;
+      const rare = card.cardType === "hero" ? `<i class="rarity ${card.rarity}"></i>` : "";
+      return `<button class="card ${card.cardType === "item" ? "item" : ""} ${card.fatigued ? "fatigued" : ""}" style="left:${left}; transform:rotate(${rotate}deg) translateY(${y}px)" data-card="${card.uid}" type="button">
+        <div class="card-type"><span>${type}</span>${rare}</div>
+        <div class="card-name">${card.name}</div>
+        <div class="card-desc">${card.cardType === "hero" ? `攻${card.atk} 防${card.def} · ${card.skill}` : card.text}</div>
+      </button>`;
+    }
+
+    function renderHand() {
+      const p = state.players.wu;
+      $(".hand-title").textContent = `手牌 ${p.hand.length} / 5`;
+      $("#cards").innerHTML = p.hand.map((card, index) => cardHtml(card, index, p.hand.length)).join("");
+      $("#cards").querySelectorAll(".card").forEach(btn => btn.addEventListener("click", () => openCardAction(btn.dataset.card)));
+      $("#followSlots").innerHTML = [0,1].map(i => {
+        const hero = p.followers[i];
+        return `<button class="follow-slot" type="button" data-follow="${i}">${hero ? `<b>${hero.name}</b><br>攻${hero.atk} 防${hero.def}` : "跟随武将空位"}</button>`;
+      }).join("");
+      $("#followSlots").querySelectorAll("button").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const hero = p.followers[Number(btn.dataset.follow)];
+          if (!hero) return;
+          if (p.hand.length >= 5) return addLog("手牌已满，暂时不能收回跟随武将。");
+          p.followers.splice(Number(btn.dataset.follow), 1);
+          p.hand.push(hero);
+          addLog(`${hero.name}返回手牌。`);
+          render();
+        });
+      });
+    }
+
+    function renderButtons() {
+      $("#rollBtn").disabled = state.current !== "wu" || state.rolling || state.acted;
+      $("#endBtn").disabled = state.current !== "wu" || state.rolling || !state.acted;
+    }
+
+    function render() {
+      renderResources();
+      renderBoard();
+      renderPlayers();
+      renderDetail();
+      renderHand();
+      renderButtons();
+    }
+
+    function addCard(player, card) {
+      const newCard = { ...card, uid: `${card.id}-${Date.now()}-${Math.random()}`, cardType: card.atk ? "hero" : "item" };
+      if (player.hand.length >= 5) {
+        addLog(`${player.name}手牌已满，${newCard.name}转化为铜钱 +180。`);
+        gain(player, { coins:180 });
+      } else {
+        player.hand.push(newCard);
+        addLog(`${player.name}获得手牌：${newCard.name}。`);
+      }
+    }
+
+    function drawWeightedHero() {
+      const weights = { SSS: 3, S: 8, A: 18, B: 30, C: 41 };
+      const bag = heroPool.flatMap(hero => Array.from({ length: weights[hero.rarity] }, () => hero));
+      return bag[Math.floor(Math.random() * bag.length)];
+    }
+
+    function drawItem() {
+      return itemPool[Math.floor(Math.random() * itemPool.length)];
+    }
+
+    function grantStartCards(key) {
+      const player = state.players[key];
+      addCard(player, drawWeightedHero());
+      addCard(player, drawItem());
+      addCard(player, drawItem());
+      addLog(`${label(key)}获得都城补给：武将牌 1 张，道具牌 2 张。`);
+    }
+
+    function openCardAction(uid) {
+      const p = state.players.wu;
+      const card = p.hand.find(c => c.uid === uid);
+      if (!card) return;
+      if (card.cardType === "item") {
+        showModal(card.name, card.text, [
+          { title:"使用道具", text:"立即触发这张道具牌效果。", onPick:() => useItem(card) },
+          { title:"暂不使用", text:"保留在手牌中。", onPick:render },
+          { title:"弃牌换铜钱", text:"弃掉此牌，获得 120 铜钱。", onPick:() => { removeHandCard(p, card); gain(p,{coins:120}); render(); } }
+        ]);
+        return;
+      }
+      showModal(card.name, `稀有度 ${card.rarity}，攻击 ${card.atk}，防守 ${card.def}。${card.skill}`, [
+        { title:"设为跟随", text:"加入君主跟随位，提供资源、攻城或防守能力。", onPick:() => followHero(card) },
+        { title:"派驻守城", text:"选择一座己方城池，作为该城守城武将。", onPick:() => chooseGuardCity(card) },
+        { title:"查看后返回", text:"暂时不改变这张牌。", onPick:render }
+      ]);
+    }
+
+    function removeHandCard(player, card) {
+      player.hand = player.hand.filter(c => c.uid !== card.uid);
+    }
+
+    function followHero(card) {
+      const p = state.players.wu;
+      if (card.fatigued) return addLog(`${card.name}正在疲劳，不能跟随。`);
+      const doFollow = replaceIndex => {
+        if (replaceIndex !== null) {
+          const old = p.followers[replaceIndex];
+          p.hand.push(old);
+          p.followers[replaceIndex] = card;
+        } else {
+          p.followers.push(card);
+        }
+        removeHandCard(p, card);
+        addLog(`${card.name}成为君主跟随武将。`);
+        render();
+      };
+      if (p.followers.length < 2) return doFollow(null);
+      showModal("替换跟随武将", "跟随位已满，选择要替换的一名武将。", p.followers.map((hero, index) => ({
+        title:`替换 ${hero.name}`,
+        text:`${hero.name}会返回手牌，${card.name}成为跟随。`,
+        onPick:() => doFollow(index)
+      })).concat([{ title:"取消", text:"保持现状。", onPick:render }]));
+    }
+
+    function chooseGuardCity(card) {
+      const p = state.players.wu;
+      const cities = getOwnedCities("wu");
+      if (!cities.length) return addLog("还没有己方城池，无法派驻守将。");
+      showModal("选择守城城池", "每座城池最多 1 名守城武将。已守城的武将会脱离手牌和跟随。", cities.slice(0, 6).map(([index, city]) => ({
+        title: tiles[index].name,
+        text: city.guard ? `当前守将 ${city.guard.name}，点击后替换。` : "当前没有守将。",
+        onPick:() => {
+          if (city.guard && p.hand.length < 5) p.hand.push(city.guard);
+          city.guard = card;
+          removeHandCard(p, card);
+          addLog(`${card.name}派驻${tiles[index].name}守城。`);
+          render();
+        }
+      })));
+    }
+
+    function useItem(card) {
+      const p = state.players.wu;
+      removeHandCard(p, card);
+      if (card.effect === "move") {
+        addLog("赤兔影发动，额外前进 2 格。");
+        moveSteps("wu", 2, () => handleLanding("wu"));
+      }
+      if (card.effect === "buffAtk") { state.pendingAtkBuff += 3; addLog("青锋刃发动，下一次攻城攻击 +3。"); }
+      if (card.effect === "stealFood") {
+        const e = state.players.wei;
+        const amount = Math.min(e.food, 180);
+        lose(e, { food: amount });
+        gain(p, { food: amount });
+        addLog(`截粮令发动，夺取魏粮草 ${amount}。`);
+      }
+      if (card.effect === "scheme") {
+        const cities = getOwnedCities("wei").filter(([, city]) => city.guard);
+        if (cities.length) {
+          const [, city] = cities[Math.floor(Math.random() * cities.length)];
+          city.guard.fatigued = true;
+          addLog("离间计发动，敌方一名守将疲劳。");
+        } else addLog("敌方没有守将，离间计没有命中。");
+      }
+      if (card.effect === "shield") { state.shield = true; addLog("的卢发动，本回合踩敌城损耗减半。"); }
+      if (card.effect === "fire") { state.pendingAtkBuff += 4; addLog("火攻书发动，下一次攻城伤害提高。"); }
+      render();
+    }
+
+    function collectIncome(key) {
+      const p = state.players[key];
+      const total = { coins:240, food:130, troops:100, fame:0 };
+      getOwnedCities(key).forEach(([, city]) => {
+        const inc = cityIncome(city);
+        total.coins += inc.coins;
+        total.food += inc.food;
+        total.troops += inc.troops;
+        total.fame += inc.fame;
+      });
+      if (p.followers.some(h => h.name === "陆逊")) {
+        total.coins = Math.round(total.coins * 1.12);
+        total.food = Math.round(total.food * 1.12);
+      }
+      gain(p, total);
+      addLog(`${label(key)}经过都城，产出铜${total.coins}、粮${total.food}、兵${total.troops}、霸业${total.fame}。`);
+      grantStartCards(key);
+      maintenance(key);
+    }
+
+    function maintenance(key) {
+      const p = state.players[key];
+      if (p.troops <= 0) {
+        lose(p, { coins:120 });
+        addLog(`${label(key)}兵力为 0，回合维护扣铜钱 120。`);
+      }
+      if (p.food <= 0) {
+        lose(p, { coins:120, troops:80 });
+        addLog(`${label(key)}粮草为 0，回合维护扣铜钱 120、兵力 80。`);
+      }
+      if (p.coins <= 0) bankruptcy(key);
+    }
+
+    function bankruptcy(key) {
+      const p = state.players[key];
+      const owned = getOwnedCities(key);
+      if (p.food >= 200) { p.food -= 200; p.coins += 160; addLog(`${label(key)}出售粮草换铜钱，避免破产。`); return; }
+      if (p.troops >= 200) { p.troops -= 200; p.coins += 160; addLog(`${label(key)}裁撤兵力换铜钱，避免破产。`); return; }
+      if (owned.length) {
+        const [idx, city] = owned[0];
+        city.owner = null;
+        city.guard = null;
+        p.coins += 300;
+        lose(p, { fame: city.level * 3 });
+        addLog(`${label(key)}出售${tiles[idx].name}换铜钱，该城置灰。`);
+        return;
+      }
+      p.bankrupt = true;
+      p.fame = 0;
+      addLog(`${label(key)}彻底破产，霸业归零。`);
+    }
+
+    function rollFor(key, done) {
+      state.rolling = true;
+      const dice = Math.ceil(Math.random() * 6);
+      state.dice = dice;
+      $("#dice").textContent = dice;
+      addLog(`${label(key)}掷出 ${dice} 点。`);
+      moveSteps(key, dice, () => {
+        state.rolling = false;
+        handleLanding(key, done);
+      });
+    }
+
+    function moveSteps(key, steps, done) {
+      let moved = 0;
+      const p = state.players[key];
+      const tick = () => {
+        moved += 1;
+        p.pos = (p.pos + 1) % tiles.length;
+        state.focus = p.pos;
+        if (p.pos === 0) collectIncome(key);
+        render();
+        if (moved < steps) setTimeout(tick, 170);
+        else done?.();
+      };
+      tick();
+    }
+
+    function handleLanding(key, done = () => {}) {
+      const p = state.players[key];
+      const tile = tiles[p.pos];
+      state.focus = tile.index;
+      if (tile.type === "city") return handleCity(key, tile, done);
+      if (tile.type === "field") return foodGame(key, done);
+      if (tile.type === "barrack") return troopGame(key, done);
+      if (tile.type === "item") return itemGame(key, done);
+      if (tile.type === "recruit") return clawGame(key, done);
+      if (tile.type === "plunder") return plunderGame(key, done);
+      if (tile.type === "event") {
+        const good = Math.random() > .35;
+        if (good) { gain(p, { coins:180, fame:2 }); addLog(`${label(key)}获得军令赏赐，铜钱 +180，霸业 +2。`); }
+        else { lose(p, { coins:120, food:90 }); addLog(`${label(key)}遭遇事件损耗，铜钱 -120，粮草 -90。`); }
+      }
+      if (tile.type === "road") { gain(p, { coins:80 }); addLog(`${label(key)}经过商道，铜钱 +80。`); }
+      if (tile.type === "pass") { gain(p, { troops:70 }); addLog(`${label(key)}过关整备，兵力 +70。`); }
+      render();
+      checkWin();
+      done();
+    }
+
+    function handleCity(key, tile, done) {
+      const p = state.players[key];
+      const city = state.cities[tile.index];
+      if (!city.owner) {
+        const cost = 260 + city.base * 90;
+        const occupy = () => {
+          if (p.coins < cost) { addLog(`${label(key)}铜钱不足，无法占领${tile.name}。`); render(); done(); return; }
+          lose(p, { coins:cost });
+          gain(p, { fame: city.base * 2 });
+          city.owner = key;
+          addLog(`${label(key)}占领${tile.name}，获得霸业 ${city.base * 2}。`);
+          render(); checkWin(); done();
+        };
+        if (key === "wei") return occupy();
+        return showModal("发现空城", `${tile.name}尚未被占领。占领消耗铜钱 ${cost}，之后每次经过都城产出资源和霸业。`, [
+          { title:"占领城池", text:`消耗 ${cost} 铜钱。`, onPick:occupy },
+          { title:"暂不占领", text:"保留铜钱，继续等待更高价值城池。", onPick:() => { render(); done(); } },
+          { title:"查看地块", text:"关闭弹窗，先观察局势。", onPick:() => { render(); done(); } }
+        ]);
+      }
+      if (city.owner === key) {
+        const cost = 260 + city.level * 200;
+        const upgrade = () => {
+          if (p.coins < cost || p.food < 120 || p.troops < 80) { addLog(`${label(key)}升级资源不足。`); render(); done(); return; }
+          lose(p, { coins:cost, food:120, troops:80 });
+          city.level += 1;
+          gain(p, { fame:4 });
+          addLog(`${label(key)}升级${tile.name}到 Lv${city.level}，霸业 +4。`);
+          render(); checkWin(); done();
+        };
+        if (key === "wei" && p.coins > cost + 300 && city.level < 5) return upgrade();
+        if (key === "wei") { render(); done(); return; }
+        return showModal("己方城池", `${tile.name} Lv${city.level}。升级会提高产出、强征和守城能力。`, [
+          { title:"升级城池", text:`消耗铜${cost}、粮120、兵80。`, onPick:upgrade },
+          { title:"暂不升级", text:"保留资源给招募或攻城。", onPick:() => { render(); done(); } },
+          { title:"查看后返回", text:"关闭弹窗。", onPick:() => { render(); done(); } }
+        ]);
+      }
+      const tax = cityTax(city);
+      if (state.shield && key === "wu") {
+        tax.coins = Math.round(tax.coins / 2);
+        tax.food = Math.round(tax.food / 2);
+        tax.troops = Math.round(tax.troops / 2);
+        state.shield = false;
+      }
+      if (p.followers.some(h => h.name === "赵云")) tax.troops = Math.max(0, tax.troops - 90);
+      lose(p, tax);
+      gain(state.players[city.owner], { coins: Math.round(tax.coins * .5) });
+      addLog(`${label(key)}踩入敌方${tile.name}，被强征铜${tax.coins}、粮${tax.food}、兵${tax.troops}。`);
+      if (key === "wei") {
+        if (p.troops > 420 && Math.random() < .45) siege(key, tile.index, done);
+        else { render(); checkWin(); done(); }
+        return;
+      }
+      showModal("敌方城池", `你已被强征。可以选择攻城，攻守采用步兵、骑兵、弓兵克制，不直接消耗兵力作为血量。`, [
+        { title:"发起攻城", text:"进入兵种策略攻守，失败会额外损失兵力和粮草。", onPick:() => siege(key, tile.index, done) },
+        { title:"撤离", text:"接受强征结果，保留攻城资源。", onPick:() => { render(); checkWin(); done(); } },
+        { title:"观察城防", text:`守将：${city.guard ? city.guard.name : "无"}。`, onPick:() => { render(); checkWin(); done(); } }
+      ]);
+    }
+
+    function troopGame(key, done) {
+      const p = state.players[key];
+      const amount = 160 + Math.floor(Math.random() * 180);
+      if (key === "wei") { gain(p, { troops: amount }); addLog(`魏募兵 +${amount}。`); render(); done(); return; }
+      showModal("击鼓募兵", "兵力资源不细分兵种，只获得总兵力。兵种策略只在攻守城时出现。", [
+        { title:"击鼓收兵", text:`获得兵力 ${amount}。`, onPick:() => { gain(p,{troops:amount}); showReward(`兵力 +${amount}`); render(); done(); } }
+      ], `<div class="drum">咚 · 咚 · 咚</div>`);
+    }
+
+    function foodGame(key, done) {
+      const p = state.players[key];
+      const bins = [120, 180, 240, 320];
+      const amount = bins[Math.floor(Math.random() * bins.length)];
+      if (key === "wei") { gain(p, { food: amount }); addLog(`魏收粮 +${amount}。`); render(); done(); return; }
+      showModal("粮车入仓", "粮车弹珠落入粮仓，获得对应粮草。", [
+        { title:"收入粮仓", text:`获得粮草 ${amount}。`, onPick:() => { gain(p,{food:amount}); showReward(`粮草 +${amount}`); render(); done(); } }
+      ], `<div class="plinko">粮仓 ${amount}</div>`);
+    }
+
+    function itemGame(key, done) {
+      const p = state.players[key];
+      const picks = itemPool.slice().sort(() => Math.random() - .5).slice(0, 3);
+      if (key === "wei") { addCard(p, picks[0]); render(); done(); return; }
+      showModal("军械翻牌", "从 3 张道具牌里选择 1 张加入手牌。", picks.map(item => ({
+        title:`${item.type} · ${item.name}`,
+        text:item.text,
+        onPick:() => { addCard(p, item); render(); done(); }
+      })));
+    }
+
+    function clawGame(key, done) {
+      const p = state.players[key];
+      const makeBall = () => heroPool.slice().sort(() => Math.random() - .5).slice(0, 3);
+      const balls = Array.from({ length:5 }, makeBall);
+      if (key === "wei") { addCard(p, balls[0].sort((a,b) => b.atk + b.def - a.atk - a.def)[0]); render(); done(); return; }
+      const ballHtml = `<div class="balls">${balls.map((ball, i) => `<button class="ball" type="button" data-ball="${i}">
+        <b>奖励球 ${i + 1}</b>
+        <div class="ball-dots">${ball.map(h => `<i class="rarity ${h.rarity}"></i>`).join("")}</div>
+        <span class="small">透明球只显示稀有度颜色</span>
+      </button>`).join("")}</div>`;
+      showModal("招贤夹娃娃", "选择一个透明奖励球。夹到后展开 3 名武将，再从中选择 1 名加入手牌。", [], ballHtml);
+      miniGame.querySelectorAll(".ball").forEach(btn => btn.addEventListener("click", () => {
+        const ball = balls[Number(btn.dataset.ball)];
+        showModal("打开奖励球", "选择 1 名武将加入手牌。部分名将需要霸业门槛，当前不足时会转化为铜钱补偿。", ball.map(hero => ({
+          title:`${hero.name} · ${hero.rarity}`,
+          text:`攻${hero.atk} 防${hero.def}，要求霸业 ${hero.fame}。${hero.skill}`,
+          onPick:() => {
+            if (p.fame < hero.fame) {
+              gain(p, { coins:180 });
+              addLog(`${hero.name}要求霸业 ${hero.fame}，当前名望不足，转化为铜钱 +180。`);
+            } else if (p.coins < hero.cost.coins || p.troops < hero.cost.troops) {
+              gain(p, { coins:120 });
+              addLog(`资源不足无法招募${hero.name}，获得补偿铜钱 +120。`);
+            } else {
+              lose(p, hero.cost);
+              addCard(p, hero);
+            }
+            render(); done();
+          }
+        })));
+      }));
+    }
+
+    function plunderGame(key, done) {
+      const p = state.players[key];
+      const e = state.players[enemy(key)];
+      const coin = p.followers.some(h => h.name === "甘宁") ? 320 : 220;
+      const options = [
+        { title:"劫铜钱", text:`夺取敌方 ${coin} 铜钱。`, run:() => { const a=Math.min(e.coins,coin); lose(e,{coins:a}); gain(p,{coins:a}); addLog(`${label(key)}夺取铜钱 ${a}。`); } },
+        { title:"截粮草", text:"夺取敌方 200 粮草。", run:() => { const a=Math.min(e.food,200); lose(e,{food:a}); gain(p,{food:a}); addLog(`${label(key)}截获粮草 ${a}。`); } },
+        { title:"破城防", text:"随机降低敌方一座城池等级。", run:() => damageCity(enemy(key), key) }
+      ];
+      if (key === "wei") { options[Math.floor(Math.random() * options.length)].run(); render(); done(); return; }
+      showModal("社交掠夺", "掠夺用于打断对方资源滚雪球，是这套大富翁玩法的主要反转点。", options.map(o => ({
+        title:o.title, text:o.text, onPick:() => { o.run(); render(); checkWin(); done(); }
+      })));
+    }
+
+    function damageCity(targetKey, actorKey) {
+      const cities = getOwnedCities(targetKey).filter(([, city]) => city.level > 1);
+      if (!cities.length) { gain(state.players[actorKey], { fame:2 }); addLog(`${label(actorKey)}未找到可破坏城池，霸业 +2。`); return; }
+      const [idx, city] = cities[Math.floor(Math.random() * cities.length)];
+      city.level -= 1;
+      lose(state.players[targetKey], { fame:3 });
+      addLog(`${label(actorKey)}破坏${tiles[idx].name}，该城降至 Lv${city.level}。`);
+    }
+
+    function siege(key, tileIndex, done) {
+      const attacker = state.players[key];
+      const defenderKey = enemy(key);
+      const defender = state.players[defenderKey];
+      const city = state.cities[tileIndex];
+      const atkHero = attacker.followers[0] || attacker.hand.find(c => c.cardType === "hero");
+      const defHero = city.guard || defender.followers[0];
+      const troopTypes = ["步兵", "骑兵", "弓兵"];
+      const beats = { "步兵":"弓兵", "骑兵":"步兵", "弓兵":"骑兵" };
+      let atkHp = 18 + (atkHero?.atk || 3) * 4 + state.pendingAtkBuff * 2;
+      let defHp = 18 + city.level * 7 + city.base * 4 + (defHero?.def || 2) * 4;
+      if (defHero?.name === "吕蒙") defHp += 8;
+
+      const resolve = (pick) => {
+        let rounds = [];
+        for (let i = 1; i <= 3 && atkHp > 0 && defHp > 0; i++) {
+          const atkType = key === "wu" ? pick : troopTypes[Math.floor(Math.random() * 3)];
+          const defType = troopTypes[Math.floor(Math.random() * 3)];
+          if (beats[atkType] === defType) {
+            const dmg = 7 + (atkHero?.atk || 3) + state.pendingAtkBuff;
+            defHp -= dmg;
+            rounds.push(`第${i}回合：${atkType}克${defType}，守方 -${dmg}`);
+          } else if (beats[defType] === atkType) {
+            const dmg = 7 + city.level + (defHero?.def || 2);
+            atkHp -= dmg;
+            rounds.push(`第${i}回合：${defType}克${atkType}，攻方 -${dmg}`);
+          } else {
+            atkHp -= 4;
+            defHp -= 4;
+            rounds.push(`第${i}回合：同兵种互耗，双方 -4`);
+          }
+        }
+        state.pendingAtkBuff = 0;
+        if (atkHp > defHp) {
+          city.owner = key;
+          city.guard = null;
+          gain(attacker, { fame: city.level * 5 });
+          lose(defender, { fame: city.level * 6, troops:90, food:90 });
+          addLog(`${label(key)}攻下${tiles[tileIndex].name}，${rounds.join("；")}。`);
+        } else {
+          lose(attacker, { troops:180, food:140, fame:2 });
+          gain(defender, { troops:70 });
+          addLog(`${label(key)}攻城失败，${rounds.join("；")}。失败损失兵力 180、粮草 140。`);
+        }
+        render();
+        checkWin();
+        done?.();
+      };
+
+      if (key === "wei") return resolve(troopTypes[Math.floor(Math.random() * 3)]);
+      showModal("攻守城策略", `攻方：${atkHero?.name || "君主亲征"}，守方：${defHero?.name || "城防部队"}。步兵克弓兵，骑兵克步兵，弓兵克骑兵。`, troopTypes.map(type => ({
+        title:`派出${type}`,
+        text:"本次攻城采用该兵种作为主要策略，进行最多 3 回合比拼。",
+        onPick:() => resolve(type)
+      })));
+    }
+
+    function checkWin() {
+      const entries = Object.entries(state.players);
+      const winner = entries.find(([, p]) => p.fame >= 100) || entries.find(([, p]) => p.bankrupt || p.fame <= 0);
+      if (!winner) return false;
+      const [key, p] = winner;
+      const winKey = p.fame >= 100 ? key : enemy(key);
+      showModal(`${label(winKey)}势力获胜`, "当前胜利条件：霸业值达到 100，或对手霸业归零、铜钱破产后无资产可出售。", [
+        { title:"重新开始", text:"重置这局 demo。", onPick:() => location.reload() },
+        { title:"继续测试", text:"关闭弹窗继续观察后期。", onPick:render },
+        { title:"查看棋盘", text:"回到棋盘。", onPick:render }
+      ]);
+      return true;
+    }
+
+    function endTurn() {
+      state.current = "wei";
+      state.acted = false;
+      render();
+      setTimeout(() => rollFor("wei", () => {
+        setTimeout(() => {
+          state.current = "wu";
+          state.acted = false;
+          state.turn += 1;
+          state.players.wu.hand.forEach(c => c.fatigued = false);
+          addLog(`第 ${state.turn} 回合，轮到吴势力。`);
+          render();
+        }, 500);
+      }), 400);
+    }
+
+    $("#rollBtn").addEventListener("click", () => {
+      if (state.current !== "wu" || state.rolling || state.acted) return;
+      state.acted = true;
+      rollFor("wu", render);
+    });
+    $("#endBtn").addEventListener("click", endTurn);
+    $("#restartBtn").addEventListener("click", () => location.reload());
+
+    addCard(state.players.wu, heroPool.find(h => h.name === "蒋钦"));
+    addCard(state.players.wu, itemPool.find(i => i.name === "截粮令"));
+    addCard(state.players.wei, heroPool.find(h => h.name === "韩遂"));
+    addLog("卡牌闭环 V2 开始：手牌上限 5，跟随 2，守城 1，霸业目标 100。");
+    render();
+  </script>
+</body>
+</html>

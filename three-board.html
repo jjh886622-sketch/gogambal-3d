@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>福翁麻将 · 3D棋盘预研</title>
+  <link rel="stylesheet" href="three-board.css">
+  <script defer src="vendor/three.r128.min.js"></script>
+  <script defer src="three-board.js"></script>
+</head>
+<body>
+  <main class="prototype-shell">
+    <section class="scene-panel">
+      <canvas id="boardCanvas" aria-label="3D赛博赌博街棋盘"></canvas>
+      <div class="scene-vignette"></div>
+
+      <header class="hud top-hud">
+        <div class="brand">
+          <span class="brand-mark">福</span>
+          <div>
+            <strong>3D赛博赌博街</strong>
+            <span>棋盘与骰子预研</span>
+          </div>
+        </div>
+        <div class="stats">
+          <div><span>位置</span><strong id="positionStat">起点</strong></div>
+          <div><span>基地</span><strong id="goalStat">3 / 10</strong></div>
+          <div><span>门票</span><strong id="ticketStat">0 / 2</strong></div>
+          <div><span>辅助卡</span><strong id="cardStat">0</strong></div>
+          <div><span>骰子</span><strong id="diceStat">28</strong></div>
+          <div><span>金币</span><strong id="goldStat">1200</strong></div>
+          <div><span>建材</span><strong id="materialStat">80</strong></div>
+        </div>
+      </header>
+
+      <aside class="hud control-dock">
+        <div class="dock-head">
+          <span id="phaseLabel">等待投骰</span>
+          <strong id="rollValue">?</strong>
+        </div>
+        <div class="multiplier-row">
+          <button class="multiplier active" data-mult="1" type="button">×1</button>
+          <button class="multiplier" data-mult="2" type="button">×2</button>
+          <button class="multiplier" data-mult="3" type="button">×3</button>
+        </div>
+        <button class="primary-button" id="rollButton" type="button">投掷3D骰子</button>
+        <button class="primary-button" id="bossButton" type="button">挑战最终Boss</button>
+        <button class="secondary-button" id="resetCameraButton" type="button">重置镜头</button>
+      </aside>
+
+      <aside class="hud event-dock">
+        <span id="tileType">起点</span>
+        <h1 id="tileTitle">阎罗牌馆入口</h1>
+        <p id="tileText">点击投骰，棋子会沿3D街区逐格移动。落到牌战格会模拟打开麻将快战。</p>
+      </aside>
+
+      <section class="hud building-strip" aria-label="基地建筑">
+        <article>
+          <span>冥币铺</span>
+          <strong id="mintLevel">Lv.1</strong>
+          <button class="mini-button" data-upgrade="mint" type="button">升级</button>
+        </article>
+        <article>
+          <span>鬼工坊</span>
+          <strong id="yardLevel">Lv.1</strong>
+          <button class="mini-button" data-upgrade="yard" type="button">升级</button>
+        </article>
+        <article>
+          <span>雀魂馆</span>
+          <strong id="dojoLevel">Lv.1</strong>
+          <button class="mini-button" data-upgrade="dojo" type="button">升级</button>
+        </article>
+      </section>
+    </section>
+  </main>
+
+  <dialog id="eventDialog">
+    <div class="dialog-content">
+      <span id="dialogLabel">事件</span>
+      <h2 id="dialogTitle">落格结算</h2>
+      <p id="dialogText"></p>
+      <button class="primary-button" id="dialogButton" type="button">继续地图</button>
+    </div>
+  </dialog>
+
+  <dialog id="battleDialog">
+    <div class="dialog-content battle-content">
+      <span id="battleLabel">麻将快战</span>
+      <h2 id="battleTitle">选择本局牌型</h2>
+      <p id="battleText">用一次轻量牌型选择模拟快战结果。后续会替换成完整麻将小游戏。</p>
+      <div class="battle-options" id="battleOptions"></div>
+    </div>
+  </dialog>
+
+  <dialog id="endDialog">
+    <div class="dialog-content">
+      <span>本局结束</span>
+      <h2 id="endTitle">通关</h2>
+      <p id="endText"></p>
+      <button class="primary-button" id="restartButton" type="button">再来一局</button>
+    </div>
+  </dialog>
+</body>
+</html>

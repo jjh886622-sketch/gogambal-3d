@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>福翁麻将 · 社交地图原型</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">福</span>
+        <div>
+          <strong>福翁麻将</strong>
+          <span>社交骰子地图 + 麻将快战</span>
+        </div>
+      </div>
+      <div class="stats">
+        <div><span>骰子</span><strong id="diceStock">28</strong></div>
+        <div><span>金币</span><strong id="goldStat">1200</strong></div>
+        <div><span>建材</span><strong id="materialStat">80</strong></div>
+        <div><span>目标</span><strong id="goalStat">3 / 10</strong></div>
+        <div><span>回合</span><strong id="turnStat">1</strong></div>
+      </div>
+      <button class="secondary-button" id="restartButton" type="button">重开</button>
+    </header>
+
+    <main class="game-layout">
+      <section class="map-panel">
+        <div class="map-head">
+          <div>
+            <span>当前地图</span>
+            <h1>阎罗牌馆街</h1>
+          </div>
+          <p>投骰推进地图，落到战斗、偷袭、Boss或资源格。麻将快战决定奖励倍率。</p>
+        </div>
+
+        <div class="board" id="board"></div>
+
+        <div class="dice-panel">
+          <div class="dice-face" id="diceFace">?</div>
+          <div class="dice-controls">
+            <div class="multiplier-group">
+              <button class="multiplier active" data-mult="1" type="button">×1</button>
+              <button class="multiplier" data-mult="2" type="button">×2</button>
+              <button class="multiplier" data-mult="3" type="button">×3</button>
+            </div>
+            <button class="primary-button" id="rollButton" type="button">投骰前进</button>
+          </div>
+          <div class="event-card" id="eventCard">观察前方格子，选择倍率投骰。倍率会放大奖励，也会消耗更多骰子。</div>
+        </div>
+      </section>
+
+      <aside class="side-panel">
+        <section class="panel-section">
+          <div class="section-heading">
+            <h2>基地建筑</h2>
+            <span id="bossLockText">最终Boss未解锁</span>
+          </div>
+          <div class="base-actions">
+            <button class="secondary-button" id="buyDiceButton" type="button">购买5骰 · 500金币</button>
+            <button class="primary-button" id="finalBossButton" type="button">挑战最终Boss</button>
+          </div>
+          <div class="buildings" id="buildings"></div>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-heading">
+            <h2>麻将快战</h2>
+            <span id="battleState">待触发</span>
+          </div>
+          <div class="battle-summary" id="battleSummary">
+            落到战斗、偷袭或Boss格后，进入30-60秒麻将快战。打出2-4张牌型，分数越高，地图奖励倍率越高。
+          </div>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-heading">
+            <h2>记录</h2>
+          </div>
+          <ol class="game-log" id="gameLog"></ol>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <dialog id="battleDialog">
+    <div class="dialog-content battle-dialog">
+      <span class="dialog-label" id="battleLabel">麻将快战</span>
+      <h2 id="battleTitle">牌局开始</h2>
+      <div class="battle-targets">
+        <div><span>当前分数</span><strong id="battleScore">0</strong></div>
+        <div><span>奖励倍率</span><strong id="rewardMultiplier">×1.0</strong></div>
+        <div><span>剩余出牌</span><strong id="playsLeft">3</strong></div>
+        <div><span>剩余弃牌</span><strong id="discardsLeft">5</strong></div>
+      </div>
+
+      <div class="mini-info">
+        <div><span>场风</span><strong id="roundWind">东</strong></div>
+        <div><span>门风</span><strong id="seatWind">南</strong></div>
+        <div><span>宝牌</span><strong id="doraTile">火9</strong></div>
+      </div>
+
+      <section class="prep-zone" id="prepZone">
+        <div class="section-heading">
+          <h2>战前购买</h2>
+          <span>消耗金币强化本场快战</span>
+        </div>
+        <div class="prep-actions">
+          <button class="secondary-button" data-prep="discard" type="button">+2弃牌 · 100金币</button>
+          <button class="secondary-button" data-prep="play" type="button">+1出牌 · 150金币</button>
+          <button class="secondary-button" data-prep="dora" type="button">宝牌强化 · 200金币</button>
+        </div>
+      </section>
+
+      <section class="hand-zone">
+        <div class="section-heading">
+          <h2>手牌</h2>
+          <span>选2-4张出组，或弃1-5张</span>
+        </div>
+        <div class="hand" id="hand"></div>
+        <div class="action-row">
+          <button class="primary-button" id="playButton" type="button">打出选中组</button>
+          <button class="secondary-button" id="discardButton" type="button">弃掉选中牌</button>
+          <button class="secondary-button" id="sortButton" type="button">整理</button>
+          <button class="secondary-button" id="rulesButton" type="button">牌型说明</button>
+        </div>
+        <div class="preview" id="preview">选择手牌开始。</div>
+      </section>
+
+      <section class="meld-zone">
+        <div class="section-heading">
+          <h2>本场出组</h2>
+          <span id="meldCount">0 / 3</span>
+        </div>
+        <div class="melds" id="melds"></div>
+      </section>
+
+      <button class="primary-button" id="finishBattleButton" type="button">结束快战并领取奖励</button>
+    </div>
+  </dialog>
+
+  <dialog id="resultDialog">
+    <div class="dialog-content">
+      <span class="dialog-label">事件结算</span>
+      <h2 id="resultTitle">奖励获得</h2>
+      <p id="resultText"></p>
+      <button class="primary-button" id="resultContinueButton" type="button">继续地图</button>
+    </div>
+  </dialog>
+
+  <dialog id="endDialog">
+    <div class="dialog-content">
+      <span class="dialog-label">本局结束</span>
+      <h2 id="endTitle">通关</h2>
+      <p id="endText"></p>
+      <button class="primary-button" id="endRestartButton" type="button">再来一局</button>
+    </div>
+  </dialog>
+
+  <dialog id="rulesDialog">
+    <div class="dialog-content rules-dialog">
+      <span class="dialog-label">牌型说明</span>
+      <h2>麻将快战计分</h2>
+      <div class="rules-table">
+        <div><strong>废牌</strong><span>不成组，低分保底。</span></div>
+        <div><strong>对子</strong><span>2张同牌，点数和 ×1。</span></div>
+        <div><strong>顺子</strong><span>同元素连续3张，点数和+10，倍率×1.5。</span></div>
+        <div><strong>刻子</strong><span>3张同牌，点数和+15，倍率×2。</span></div>
+        <div><strong>四同</strong><span>4张同牌，点数和+30，倍率×3。</span></div>
+        <div><strong>役牌/宝牌</strong><span>场风、门风、中发白、宝牌会给额外筹码和倍率。</span></div>
+      </div>
+      <button class="primary-button" id="closeRulesButton" type="button">关闭</button>
+    </div>
+  </dialog>
+
+  <script src="game.js"></script>
+</body>
+</html>

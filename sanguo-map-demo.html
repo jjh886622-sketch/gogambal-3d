@@ -1,0 +1,2975 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>江南大富翁地图 · 经营争夺 Demo</title>
+  <script defer src="vendor/three.r128.min.js"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: oklch(0.1 0.018 236);
+      --ink: oklch(0.95 0.012 86);
+      --muted: oklch(0.73 0.034 86);
+      --panel: oklch(0.17 0.03 236 / .9);
+      --panel-strong: oklch(0.23 0.04 236 / .94);
+      --line: oklch(0.44 0.06 72 / .62);
+      --gold: oklch(0.81 0.16 88);
+      --shu: oklch(0.66 0.19 31);
+      --wei: oklch(0.72 0.13 212);
+      --wu: oklch(0.7 0.14 154);
+      --land: oklch(0.6 0.08 128);
+      --water: oklch(0.58 0.1 215);
+      --mountain: oklch(0.43 0.07 58);
+    }
+
+    * { box-sizing: border-box; }
+    html, body, .app, .stage, #mapCanvas { width: 100%; height: 100%; }
+
+    body {
+      margin: 0;
+      min-width: 320px;
+      min-height: 100dvh;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 42%, oklch(0.24 0.04 232), transparent 48%),
+        linear-gradient(180deg, oklch(0.13 0.024 236), oklch(0.07 0.012 245));
+      color: var(--ink);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    button { font: inherit; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+    .stage { position: relative; overflow: hidden; }
+    #mapCanvas { cursor: grab; display: block; }
+    #mapCanvas.is-dragging { cursor: grabbing; }
+
+    .vignette {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        linear-gradient(180deg, oklch(0.03 0 0 / .72), transparent 22%, transparent 72%, oklch(0.03 0 0 / .78)),
+        radial-gradient(circle at 50% 46%, transparent 50%, oklch(0.02 0 0 / .52));
+    }
+
+    .hud {
+      position: absolute;
+      z-index: 2;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+      box-shadow: 0 8px 8px oklch(0.02 0 0 / .34);
+      backdrop-filter: blur(12px);
+    }
+
+    .topbar {
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      min-height: 66px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .brand {
+      min-width: 300px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-mark {
+      width: 42px;
+      height: 42px;
+      display: grid;
+      place-items: center;
+      border-radius: 8px;
+      background: linear-gradient(180deg, var(--wu), oklch(0.42 0.12 154));
+      color: oklch(0.08 0.018 236);
+      font-size: 22px;
+      font-weight: 950;
+    }
+
+    .brand strong,
+    .tile-panel h1,
+    .city-chip strong,
+    .turn-meter strong { display: block; line-height: 1.05; }
+
+    .brand span,
+    .stat span,
+    .tile-panel span,
+    .city-chip span,
+    .turn-meter span,
+    .legend span {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .stats {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(5, minmax(88px, 1fr));
+      gap: 8px;
+    }
+
+    .stat {
+      min-width: 0;
+      padding: 8px 10px;
+      display: grid;
+      gap: 2px;
+      border-radius: 7px;
+      background: var(--panel-strong);
+    }
+
+    .stat strong {
+      overflow: hidden;
+      font-variant-numeric: tabular-nums;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .tile-panel {
+      left: 14px;
+      bottom: 14px;
+      width: min(390px, calc(100vw - 28px));
+      padding: 16px;
+    }
+
+    .tile-panel h1 {
+      margin: 5px 0 8px;
+      font-size: 24px;
+    }
+
+    .tile-panel p {
+      margin: 0 0 12px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .tile-actions {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .tile-actions button,
+    .move-pad button,
+    .turn-actions button {
+      min-height: 40px;
+      border: 0;
+      border-radius: 7px;
+      color: oklch(0.1 0.02 240);
+      cursor: pointer;
+      font-weight: 850;
+    }
+
+    .primary { background: var(--gold); }
+    .secondary { background: var(--wu); }
+    .danger { background: var(--shu); color: var(--ink) !important; }
+
+    .city-list {
+      right: 14px;
+      top: 96px;
+      width: min(310px, calc(100vw - 28px));
+      max-height: calc(100vh - 520px);
+      padding: 10px;
+      display: grid;
+      gap: 8px;
+      overflow: auto;
+    }
+
+    .city-chip {
+      width: 100%;
+      min-height: 58px;
+      padding: 9px 10px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 6px;
+      align-items: center;
+      border: 1px solid oklch(0.42 0.05 72 / .62);
+      border-radius: 7px;
+      background: var(--panel-strong);
+      color: var(--ink);
+      text-align: left;
+    }
+
+    .city-chip small {
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .turn-card {
+      left: 50%;
+      bottom: 14px;
+      width: min(470px, calc(100vw - 28px));
+      padding: 10px;
+      display: grid;
+      grid-template-columns: 112px minmax(0, 1fr) 126px;
+      gap: 10px;
+      transform: translateX(-50%);
+    }
+
+    .turn-meter,
+    .move-pad,
+    .turn-actions {
+      border-radius: 7px;
+      background: var(--panel-strong);
+    }
+
+    .turn-meter {
+      padding: 10px;
+      display: grid;
+      gap: 8px;
+      align-content: center;
+    }
+
+    .turn-meter strong {
+      width: 58px;
+      height: 58px;
+      display: grid;
+      place-items: center;
+      border-radius: 8px;
+      background: var(--ink);
+      color: var(--bg);
+      font-size: 30px;
+      font-weight: 950;
+    }
+
+    .move-pad {
+      padding: 8px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: auto;
+      gap: 6px;
+    }
+
+    .objective-card {
+      min-height: 84px !important;
+      padding: 9px;
+      display: grid;
+      gap: 4px;
+      align-content: start;
+      border: 1px solid oklch(0.42 0.05 72 / .62) !important;
+      background: var(--panel-strong);
+      color: var(--ink) !important;
+      text-align: left;
+    }
+
+    .objective-card strong,
+    .objective-card span { display: block; }
+
+    .objective-card strong { color: var(--ink); font-size: 13px; }
+
+    .objective-card span {
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.35;
+    }
+
+    .turn-actions {
+      padding: 8px;
+      display: grid;
+      gap: 8px;
+      align-content: center;
+    }
+
+    .legend {
+      right: 14px;
+      bottom: 14px;
+      width: min(310px, calc(100vw - 28px));
+      padding: 14px;
+      line-height: 1.45;
+    }
+
+    .route-preview {
+      margin-top: 10px;
+      display: grid;
+      gap: 6px;
+    }
+
+    .route-item {
+      min-height: 32px;
+      padding: 7px 9px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border: 1px solid oklch(0.4 0.05 72 / .5);
+      border-radius: 6px;
+      background: var(--panel-strong);
+      color: var(--ink);
+      font-size: 12px;
+    }
+
+    .route-item strong {
+      font-size: 13px;
+    }
+
+    .route-item.is-blocked {
+      opacity: .55;
+    }
+
+    .legend-row {
+      margin-top: 10px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .pill {
+      min-height: 28px;
+      display: grid;
+      place-items: center;
+      border-radius: 6px;
+      color: oklch(0.1 0.02 240);
+      font-size: 12px;
+      font-weight: 850;
+    }
+
+    .land { background: oklch(0.5 0.01 240); color: var(--ink); }
+    .road { background: oklch(0.5 0.01 240); color: var(--ink); }
+    .water { background: var(--water); color: var(--ink); }
+    .city { background: oklch(0.87 0.035 82); }
+    .mountain { background: var(--mountain); color: var(--ink); }
+    .grain { background: oklch(0.87 0.035 82); }
+    .barracks { background: oklch(0.87 0.035 82); }
+    .village { background: oklch(0.74 0.09 142); color: oklch(0.08 0.02 240); }
+    .market { background: oklch(0.78 0.12 78); color: oklch(0.08 0.02 240); }
+    .risk { background: oklch(0.64 0.15 28); color: var(--ink); }
+    .checkpoint { background: oklch(0.62 0.1 245); color: var(--ink); }
+
+    .modal-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 6;
+      display: none;
+      place-items: center;
+      padding: 18px;
+      background: oklch(0.03 0.01 240 / .72);
+    }
+
+    .modal-layer.is-open { display: grid; }
+
+    .modal {
+      width: min(720px, 100%);
+      max-height: min(720px, calc(100dvh - 36px));
+      overflow: auto;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: oklch(0.16 0.028 236);
+      box-shadow: 0 8px 8px oklch(0.02 0 0 / .42);
+    }
+
+    .modal-head,
+    .modal-body,
+    .modal-foot { padding: 14px 16px; }
+
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .modal-head h2 {
+      margin: 0;
+      font-size: 20px;
+    }
+
+    .modal-head p,
+    .modal-body p {
+      margin: 6px 0 0;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .modal-close {
+      width: 34px;
+      height: 34px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: var(--panel-strong);
+      color: var(--ink);
+      cursor: pointer;
+      font-weight: 900;
+    }
+
+    .hero-grid,
+    .resource-grid,
+    .income-list,
+    .battle-grid {
+      display: grid;
+      gap: 8px;
+    }
+
+    .hero-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      margin-top: 12px;
+    }
+
+    .hero-card {
+      min-height: 118px;
+      padding: 10px;
+      border: 1px solid oklch(0.42 0.05 72 / .62);
+      border-radius: 8px;
+      background: var(--panel-strong);
+      color: var(--ink);
+      cursor: pointer;
+      text-align: left;
+    }
+
+    .hero-card.is-selected {
+      border-color: var(--gold);
+      background: oklch(0.26 0.05 88 / .9);
+    }
+
+    .hero-card strong,
+    .income-row strong,
+    .battle-stat strong { display: block; }
+
+    .hero-card span,
+    .income-row span,
+    .battle-stat span {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .resource-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      margin-top: 12px;
+    }
+
+    .resource-grid label {
+      display: grid;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .resource-grid input {
+      width: 100%;
+      min-height: 38px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: oklch(0.1 0.018 236);
+      color: var(--ink);
+      padding: 8px 10px;
+      font: inherit;
+    }
+
+    .income-list { margin-top: 8px; }
+
+    .income-row,
+    .battle-stat {
+      padding: 9px 10px;
+      border: 1px solid oklch(0.42 0.05 72 / .52);
+      border-radius: 7px;
+      background: var(--panel-strong);
+    }
+
+    .battle-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+    .battle-flow {
+      margin-top: 12px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .battle-side {
+      padding: 10px;
+      border: 1px solid oklch(0.42 0.05 72 / .52);
+      border-radius: 8px;
+      background: var(--panel-strong);
+    }
+
+    .battle-side strong,
+    .battle-line strong { display: block; }
+
+    .battle-bars {
+      margin-top: 8px;
+      display: grid;
+      gap: 6px;
+    }
+
+    .battle-bar {
+      min-height: 10px;
+      overflow: hidden;
+      border-radius: 99px;
+      background: oklch(0.08 0.014 236);
+    }
+
+    .battle-bar i {
+      display: block;
+      height: 10px;
+      width: var(--value);
+      border-radius: inherit;
+      background: var(--wu);
+      transition: width .25s ease-out;
+    }
+
+    .battle-bar.food i { background: var(--gold); }
+
+    .battle-log {
+      max-height: 160px;
+      overflow: auto;
+      display: grid;
+      gap: 6px;
+    }
+
+    .battle-line {
+      padding: 8px 9px;
+      border-radius: 7px;
+      background: oklch(0.11 0.02 236);
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .modal-foot {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      border-top: 1px solid var(--line);
+    }
+
+    .modal-foot button {
+      min-height: 40px;
+      min-width: 96px;
+      border: 0;
+      border-radius: 7px;
+      color: oklch(0.1 0.02 240);
+      cursor: pointer;
+      font-weight: 850;
+    }
+
+    @media (max-width: 1080px) {
+      body { overflow: auto; }
+      .topbar { align-items: stretch; flex-direction: column; }
+      .stats { grid-template-columns: repeat(3, 1fr); }
+      .city-list, .legend { display: none; }
+      .tile-panel { bottom: 194px; }
+      .turn-card { grid-template-columns: 96px 1fr; }
+      .turn-actions { grid-column: 1 / -1; grid-template-columns: repeat(2, 1fr); }
+    }
+
+    @media (max-width: 660px) {
+      .brand { min-width: 0; }
+      .stats { grid-template-columns: 1fr; }
+      .tile-panel { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="stage">
+      <canvas id="mapCanvas" aria-label="江南四向移动方格地图"></canvas>
+      <div class="vignette"></div>
+
+      <header class="hud topbar">
+        <div class="brand">
+          <span class="brand-mark">吴</span>
+          <div>
+            <strong>江南大富翁地图</strong>
+            <span>空城开局 · 掷骰占城 · 收税争夺</span>
+          </div>
+        </div>
+        <div class="stats">
+          <div class="stat"><span>君主位置</span><strong id="locationStat">建业外城</strong></div>
+          <div class="stat"><span>铜钱</span><strong id="moveStat">1,200</strong></div>
+          <div class="stat"><span>兵力</span><strong id="troopStat">9,200</strong></div>
+          <div class="stat"><span>粮草</span><strong id="foodStat">5,100</strong></div>
+          <div class="stat"><span>霸业值</span><strong id="distanceStat">0</strong></div>
+        </div>
+      </header>
+
+      <aside class="hud tile-panel">
+        <span id="tileType">城池格</span>
+        <h1 id="tileName">建业 · 宫城</h1>
+        <p id="tileText">大富翁模式下所有城池开局为空。玩家掷骰直线移动，占城、收税、争夺兵营和粮仓，累计霸业值。</p>
+        <div class="tile-actions">
+          <button class="primary" id="claimButton" type="button">占领城池</button>
+          <button class="primary" id="upgradeButton" type="button">升级城池</button>
+          <button class="secondary" id="targetButton" type="button">设为目标</button>
+          <button class="danger" id="raidButton" type="button">模拟争夺</button>
+        </div>
+      </aside>
+
+      <aside class="hud city-list" id="cityList" aria-label="城池占领进度"></aside>
+
+      <section class="hud turn-card">
+        <div class="turn-meter">
+          <span id="phaseText">吴方回合</span>
+          <strong id="turnValue">?</strong>
+        </div>
+        <div class="move-pad" id="objectivePad" aria-label="掷骰后选择军令目标">
+          <button class="objective-card" data-objective="0" type="button" disabled><strong>占领目标</strong><span>掷骰后生成</span></button>
+          <button class="objective-card" data-objective="1" type="button" disabled><strong>补给目标</strong><span>掷骰后生成</span></button>
+          <button class="secondary" id="rollButton" type="button">掷骰</button>
+          <button class="objective-card" data-objective="2" type="button" disabled><strong>压制目标</strong><span>掷骰后生成</span></button>
+          <button class="objective-card" data-objective="3" type="button" disabled><strong>机动目标</strong><span>掷骰后生成</span></button>
+        </div>
+        <div class="turn-actions">
+          <button class="secondary" id="nextButton" type="button">下一回合</button>
+          <button class="secondary" id="cameraButton" type="button">重置镜头</button>
+          <button class="danger" id="resetButton" type="button">重置地图</button>
+        </div>
+      </section>
+
+      <aside class="hud legend">
+        <span>图例</span>
+        <div class="legend-row">
+          <div class="pill road">官道</div>
+          <div class="pill water">水路</div>
+          <div class="pill city">城池</div>
+          <div class="pill mountain">山岭</div>
+          <div class="pill grain">粮仓</div>
+          <div class="pill barracks">兵营</div>
+          <div class="pill village">村落</div>
+          <div class="pill market">集市</div>
+          <div class="pill risk">风险</div>
+          <div class="pill checkpoint">卡点</div>
+        </div>
+        <p id="logText">大富翁模式：空城开局，达到城池半数门槛即可占领整座城。每回合开始时，已占城池会提供铜钱、兵力和霸业值。</p>
+        <div class="route-preview" id="routePreview" aria-label="路线预览"></div>
+      </aside>
+
+      <div class="modal-layer" id="modalLayer" aria-hidden="true">
+        <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+          <div class="modal-head">
+            <div>
+              <h2 id="modalTitle">结算</h2>
+              <p id="modalSubtitle"></p>
+            </div>
+            <button class="modal-close" id="modalClose" type="button" aria-label="关闭">×</button>
+          </div>
+          <div class="modal-body" id="modalBody"></div>
+          <div class="modal-foot" id="modalFoot"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    window.addEventListener("DOMContentLoaded", () => {
+      const COLORS = {
+        land: 0x5b6461,
+        water: 0x69b9c3,
+        mountain: 0x7a6248,
+        road: 0x5b6461,
+        city: 0xe7dcc2,
+        grain: 0xe7dcc2,
+        barracks: 0xe7dcc2,
+        specialNeutral: 0xe7dcc2,
+        shu: 0xc95b4d,
+        wei: 0x69a9c8,
+        wu: 0x6ab78a,
+        neutral: 0xcf6655,
+        selected: 0xffd66c,
+        target: 0xb986ff,
+        reach: 0xd7e8b7,
+        frameNeutral: 0x2e332a,
+        frameCurrent: 0xffd66c,
+        frameRoute: 0xf7f1c2,
+        frameTarget: 0xb986ff
+      };
+
+      const FEATURE_COLORS = {
+        road: 0x5b6461,
+        path: 0x4f5a55,
+        village: 0x7fb482,
+        field: 0xd6bf55,
+        mine: 0x8a8d87,
+        market: 0xd7a84f,
+        stable: 0xb69168,
+        bandit: 0xb55746,
+        ambush: 0x775144,
+        event: 0x8b73c8,
+        pass: 0x6e7185,
+        ferry: 0x55a8b5,
+        trade: 0xc79b49,
+        relay: 0x6b8ec4,
+        wild: 0x62655c
+      };
+
+      const W = 14;
+      const H = 14;
+      const rawMap = [
+        "mmmrrccrrrmmmm",
+        "mmrrrccrbrmmmm",
+        "mrrggrrrrccrrm",
+        "rrrccmmrrccrrr",
+        "rrrccmwwmrrbrr",
+        "mrrrmmwwmmrrrm",
+        "rrbccrrrccrrbr",
+        "rrrccmwwmccrrr",
+        "mrrrmmwwmmrrrm",
+        "rrbccrrrccrrbr",
+        "rrrccmwwmccrrr",
+        "mrrggrrrrccrrm",
+        "mmrrrccrbrmmmm",
+        "mmmrrccrrrmmmm"
+      ];
+
+      const featureTiles = new Map([
+        [4, 0, "relay"], [7, 0, "market"], [8, 0, "pass"],
+        [3, 1, "village"], [4, 1, "event"], [7, 1, "trade"],
+        [2, 2, "mine"], [3, 2, "field"], [7, 2, "stable"], [8, 2, "event"], [11, 2, "relay"],
+        [0, 3, "path"], [1, 3, "bandit"], [2, 3, "trade"], [7, 3, "pass"], [11, 3, "village"], [12, 3, "path"],
+        [0, 4, "wild"], [1, 4, "village"], [2, 4, "event"], [9, 4, "ferry"], [10, 4, "bandit"], [12, 4, "mine"],
+        [1, 5, "path"], [2, 5, "ambush"], [3, 5, "field"], [10, 5, "trade"], [11, 5, "event"], [12, 5, "path"],
+        [0, 6, "relay"], [1, 6, "pass"], [5, 6, "market"], [6, 6, "trade"], [7, 6, "ferry"], [11, 6, "pass"], [12, 6, "village"],
+        [0, 7, "path"], [1, 7, "bandit"], [2, 7, "trade"], [5, 7, "event"], [6, 7, "market"], [11, 7, "mine"], [12, 7, "path"],
+        [1, 8, "village"], [2, 8, "ambush"], [3, 8, "field"], [10, 8, "trade"], [11, 8, "event"], [12, 8, "wild"],
+        [0, 9, "relay"], [1, 9, "pass"], [5, 9, "market"], [6, 9, "trade"], [7, 9, "ferry"], [11, 9, "pass"], [12, 9, "village"],
+        [0, 10, "path"], [1, 10, "bandit"], [2, 10, "trade"], [5, 10, "event"], [6, 10, "market"], [11, 10, "mine"], [12, 10, "path"],
+        [2, 11, "village"], [3, 11, "field"], [7, 11, "stable"], [8, 11, "event"], [11, 11, "relay"],
+        [3, 12, "market"], [4, 12, "event"], [7, 12, "trade"],
+        [4, 13, "relay"], [7, 13, "market"], [8, 13, "pass"]
+      ].map(([x, y, feature]) => [key(x, y), feature]));
+
+      const cityDefs = {
+        jianye: {
+          name: "建业", owner: "neutral",
+          cells: [[5, 12, "北门"], [6, 12, "宫城"], [5, 13, "南市"], [6, 13, "水门"], [8, 12, "兵营"], [4, 11, "粮仓"]],
+          text: "江南名城，4 格主城自带兵营与粮仓，占到 3 格即视为整城归属。"
+        },
+        wujun: {
+          name: "吴郡", owner: "neutral",
+          cells: [[3, 9, "西门"], [4, 9, "府衙"], [3, 10, "粮仓"], [4, 10, "东市"]],
+          text: "侧翼中城，能支援西线，也能绕到柴桑外侧形成夹击。"
+        },
+        chai: {
+          name: "柴桑", owner: "neutral",
+          cells: [[3, 6, "西门"], [4, 6, "府衙"], [3, 7, "水寨"], [4, 7, "东门"]],
+          text: "西线前线城，只能从南侧官道或东侧关口切入，适合做第一处争夺点。"
+        },
+        wuchang: {
+          name: "武昌", owner: "neutral",
+          cells: [[8, 6, "西门"], [9, 6, "府衙"], [9, 7, "内城"], [10, 7, "东门"]],
+          text: "中线前线城，夹在水道与山口之间，是全局最重要的路线锁。"
+        },
+        lujiang: {
+          name: "庐江", owner: "neutral",
+          cells: [[3, 3, "外城"], [4, 3, "府衙"], [3, 4, "南门"], [4, 4, "商市"]],
+          text: "西北二线城，必须先穿过柴桑或西线关口，适合做后半局目标。"
+        },
+        linchuan: {
+          name: "临川", owner: "neutral",
+          cells: [[8, 9, "西门"], [9, 9, "府衙"], [9, 10, "南市"], [10, 10, "东门"]],
+          text: "东南支线城，能补经济，但会拖慢主线攻势。"
+        },
+        danyang: {
+          name: "丹阳", owner: "neutral",
+          cells: [[5, 0, "外城"], [6, 0, "府衙"], [5, 1, "南门"], [6, 1, "市集"], [8, 1, "兵营"], [4, 2, "粮仓"]],
+          text: "北线名城，4 格主城自带兵营与粮仓，占到 3 格即视为整城归属。"
+        },
+        qu: {
+          name: "曲阿", owner: "neutral",
+          cells: [[9, 2, "外城"], [10, 2, "府衙"], [9, 3, "南门"], [10, 3, "仓廪"]],
+          text: "东北二线城，只有中线关口和东侧绕路两条进攻路线。"
+        }
+      };
+
+      const cityByCoord = new Map();
+      Object.entries(cityDefs).forEach(([id, city]) => {
+        city.cells.forEach(cell => cityByCoord.set(key(cell[0], cell[1]), { id, city, label: cell[2], owner: city.owner }));
+      });
+
+      const initialOwners = new Map();
+      cityByCoord.forEach((value, coord) => initialOwners.set(coord, value.owner));
+
+      const HEROES = [
+        { name: "周瑜", force: 88, tactic: "火攻", text: "粮草投入收益更高，适合守水路与名城。" },
+        { name: "甘宁", force: 84, tactic: "奇袭", text: "进攻时战力稳定，适合抢中型城。" },
+        { name: "吕蒙", force: 81, tactic: "稳守", text: "守城时额外增加战力，适合长期驻防。" },
+        { name: "太史慈", force: 86, tactic: "突阵", text: "兵力投入收益更高，适合正面攻城。" },
+        { name: "陆逊", force: 83, tactic: "连营", text: "粮草与兵力均衡，适合资源不足时出战。" },
+        { name: "黄盖", force: 78, tactic: "苦肉", text: "低投入时仍有较好防守表现。" },
+        { name: "张辽", force: 89, tactic: "威震", text: "魏方常用攻守武将，正面战力高。" },
+        { name: "许褚", force: 87, tactic: "虎卫", text: "守城时兵力折算更强。" },
+        { name: "郭嘉", force: 76, tactic: "奇策", text: "粮草折算更强，适合以少胜多。" }
+      ];
+
+      const els = {
+        canvas: document.getElementById("mapCanvas"),
+        location: document.getElementById("locationStat"),
+        move: document.getElementById("moveStat"),
+        troop: document.getElementById("troopStat"),
+        food: document.getElementById("foodStat"),
+        distance: document.getElementById("distanceStat"),
+        tileType: document.getElementById("tileType"),
+        tileName: document.getElementById("tileName"),
+        tileText: document.getElementById("tileText"),
+        claim: document.getElementById("claimButton"),
+        upgrade: document.getElementById("upgradeButton"),
+        target: document.getElementById("targetButton"),
+        raid: document.getElementById("raidButton"),
+        roll: document.getElementById("rollButton"),
+        next: document.getElementById("nextButton"),
+        camera: document.getElementById("cameraButton"),
+        reset: document.getElementById("resetButton"),
+        turn: document.getElementById("turnValue"),
+        phase: document.getElementById("phaseText"),
+        log: document.getElementById("logText"),
+        cityList: document.getElementById("cityList"),
+        objectivePad: document.getElementById("objectivePad"),
+        routePreview: document.getElementById("routePreview"),
+        modalLayer: document.getElementById("modalLayer"),
+        modalTitle: document.getElementById("modalTitle"),
+        modalSubtitle: document.getElementById("modalSubtitle"),
+        modalBody: document.getElementById("modalBody"),
+        modalFoot: document.getElementById("modalFoot"),
+        modalClose: document.getElementById("modalClose")
+      };
+
+      const state = {
+        x: 5,
+        y: 12,
+        targetX: 9,
+        targetY: 2,
+        turn: 1,
+        dice: 0,
+        canChooseDirection: false,
+        hasActed: false,
+        objectives: [],
+        troops: 9200,
+        food: 5100,
+        coins: 1200,
+        hegemony: 0,
+        currentPlayer: "wu",
+        selectedCityId: "jianye",
+        inspectCityId: null,
+        cityLevels: new Map(Object.keys(cityDefs).map(id => [id, 1])),
+        ai: {
+          x: 6,
+          y: 0,
+          dice: 0,
+          troops: 9200,
+          food: 5100,
+          coins: 1200,
+          hegemony: 0
+        },
+        owners: new Map(initialOwners)
+      };
+
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.Fog(0x080b13, 18, 42);
+      const renderer = new THREE.WebGLRenderer({ canvas: els.canvas, antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+      const target = new THREE.Vector3(0, 0, .4);
+      const cameraOffset = new THREE.Vector3(0.2, 13.4, 11.2);
+      const cameraHome = new THREE.Vector3();
+      const clock = new THREE.Clock();
+      const tileMeshes = new Map();
+      const cityWallMeshes = [];
+      const cityGarrisons = new Map();
+      const DIAGNOSTIC_MINIMAL_BOARD = false;
+      const TILE_STEP = .72;
+      const TILE_SIZE = .68;
+      const FRAME_RADIUS = TILE_SIZE * .42;
+      let cameraZoom = 1;
+      let monarchFlag;
+      let aiFlag;
+      let moveTween = null;
+      let aiMoveTween = null;
+      let aiMoveAfterComplete = null;
+      let battleTimer = null;
+      let modalAfterClose = null;
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+      const dragState = { active: false, x: 0, y: 0 };
+
+      setup();
+      resize();
+      renderHud();
+      animate();
+
+      window.addEventListener("resize", resize);
+      window.addEventListener("keydown", handleKey);
+      els.canvas.addEventListener("wheel", handleWheel, { passive: false });
+      els.canvas.addEventListener("pointerdown", handlePointerDown);
+      window.addEventListener("pointermove", handlePointerMove);
+      window.addEventListener("pointerup", handlePointerUp);
+      window.addEventListener("pointercancel", handlePointerUp);
+      document.querySelectorAll("[data-move]").forEach(button => {
+        button.addEventListener("click", () => {
+          const [dx, dy] = button.dataset.move.split(",").map(Number);
+          moveLine(dx, dy);
+        });
+      });
+      document.querySelectorAll("[data-objective]").forEach(button => {
+        button.addEventListener("click", () => chooseObjective(Number(button.dataset.objective)));
+      });
+      els.claim.addEventListener("click", claimTile);
+      els.upgrade.addEventListener("click", upgradeSelectedCity);
+      els.target.addEventListener("click", setTarget);
+      els.raid.addEventListener("click", raidTile);
+      els.roll.addEventListener("click", rollDice);
+      els.next.addEventListener("click", nextTurn);
+      els.camera.addEventListener("click", resetCamera);
+      els.reset.addEventListener("click", resetMap);
+      els.modalClose.addEventListener("click", closeModal);
+      els.modalLayer.addEventListener("click", (event) => {
+        if (event.target === els.modalLayer) closeModal();
+      });
+
+      function setup() {
+        scene.add(new THREE.HemisphereLight(0xb8d9ff, 0x171018, .72));
+        const keyLight = new THREE.DirectionalLight(0xfff1d2, 1.05);
+        keyLight.position.set(8, 15, 8);
+        keyLight.castShadow = true;
+        keyLight.shadow.mapSize.set(2048, 2048);
+        keyLight.shadow.camera.left = -18;
+        keyLight.shadow.camera.right = 18;
+        keyLight.shadow.camera.top = 18;
+        keyLight.shadow.camera.bottom = -18;
+        scene.add(keyLight);
+
+        const sea = new THREE.Mesh(
+          new THREE.BoxGeometry(12.2, .18, 9.2),
+          new THREE.MeshStandardMaterial({ color: 0x1b3442, roughness: .78, metalness: .12 })
+        );
+        sea.position.y = -.22;
+        sea.receiveShadow = true;
+        scene.add(sea);
+
+        for (let y = 0; y < H; y += 1) {
+          for (let x = 0; x < W; x += 1) {
+            const char = rawMap[y][x];
+            if (char === ".") continue;
+            createTile(x, y, char);
+          }
+        }
+        createCityWalls();
+        // City names live in the side panel; keeping labels off the board preserves tile readability.
+        if (!DIAGNOSTIC_MINIMAL_BOARD) {
+          createMonarchFlag();
+          createAiFlag();
+        }
+        resetCamera();
+      }
+
+      function createTile(x, y, char) {
+        const type = terrainType(char);
+        const cityInfo = cityByCoord.get(key(x, y));
+        const height = terrainHeight(type);
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(TILE_SIZE, height, TILE_SIZE),
+          new THREE.MeshStandardMaterial({
+            color: tileColor(x, y, type),
+            roughness: .72,
+            metalness: .04,
+            emissive: 0x000000,
+            emissiveIntensity: 0
+          })
+        );
+        mesh.position.copy(worldPos(x, y));
+        mesh.position.y = height / 2 - .08;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        scene.add(mesh);
+
+        const frame = DIAGNOSTIC_MINIMAL_BOARD ? null : new THREE.Mesh(
+          new THREE.TorusGeometry(FRAME_RADIUS, .01, 4, 4),
+          new THREE.MeshBasicMaterial({ color: frameColor(x, y), transparent: true, opacity: frameOpacity(x, y) })
+        );
+        if (frame) {
+          frame.rotation.x = Math.PI / 2;
+          frame.rotation.z = Math.PI / 4;
+          frame.position.copy(worldPos(x, y));
+          frame.position.y = height + .015;
+          scene.add(frame);
+        }
+
+        const dressing = DIAGNOSTIC_MINIMAL_BOARD ? {} : addTileDressing(x, y, type, cityInfo, height);
+        tileMeshes.set(key(x, y), { mesh, frame, type, cityInfo, dressing });
+      }
+
+      function addTileDressing(x, y, type, cityInfo, height) {
+        const pos = worldPos(x, y);
+        const group = new THREE.Group();
+        const dressing = {};
+        group.position.set(pos.x, height + .02, pos.z);
+
+        if (cityInfo && type === "city" && isPrimaryCityCell(cityInfo)) {
+          const rotator = new THREE.Group();
+          rotator.userData.spinSpeed = .45;
+          rotator.scale.set(1.42, 1.42, 1.42);
+
+          const tower = new THREE.Mesh(
+            new THREE.BoxGeometry(.14, .11, .14),
+            new THREE.MeshStandardMaterial({ color: 0x8c4b36, roughness: .52, metalness: .08 })
+          );
+          tower.position.set(-.04, .06, -.02);
+          tower.castShadow = true;
+          rotator.add(tower);
+
+          const roof = new THREE.Mesh(
+            new THREE.ConeGeometry(.1, .07, 4),
+            new THREE.MeshStandardMaterial({ color: 0x5f2730, roughness: .45, metalness: .12 })
+          );
+          roof.position.set(-.04, .15, -.02);
+          roof.rotation.y = Math.PI / 4;
+          roof.castShadow = true;
+          rotator.add(roof);
+
+          const pole = new THREE.Mesh(
+            new THREE.CylinderGeometry(.006, .006, .15, 8),
+            new THREE.MeshBasicMaterial({ color: 0xf4deb2 })
+          );
+          pole.position.set(.15, .09, .02);
+          rotator.add(pole);
+
+          const owner = state.owners.get(key(x, y)) || cityInfo.owner;
+          const flag = new THREE.Mesh(
+            new THREE.PlaneGeometry(.09, .06),
+            new THREE.MeshBasicMaterial({ color: owner === "neutral" ? 0x8f7d62 : COLORS[owner], side: THREE.DoubleSide })
+          );
+          flag.position.set(.2, .16, .02);
+          rotator.add(flag);
+          group.add(rotator);
+          dressing.flag = flag;
+          dressing.rotator = rotator;
+        } else if (type === "road") {
+          const feature = tileFeature(x, y, type);
+          if (feature !== "road" && feature !== "path") {
+            const marker = new THREE.Group();
+            marker.userData.spinSpeed = feature === "event" ? .9 : .25;
+            const baseColor = FEATURE_COLORS[feature] || 0x888888;
+            const base = new THREE.Mesh(
+              new THREE.CylinderGeometry(.08, .1, .045, 8),
+              new THREE.MeshStandardMaterial({ color: baseColor, roughness: .62, metalness: .08 })
+            );
+            base.position.y = .03;
+            base.castShadow = true;
+            marker.add(base);
+
+            const topGeometry = ["bandit", "ambush", "pass"].includes(feature)
+              ? new THREE.ConeGeometry(.07, .14, 4)
+              : ["market", "trade", "relay", "ferry"].includes(feature)
+                ? new THREE.BoxGeometry(.12, .1, .12)
+                : new THREE.SphereGeometry(.065, 10, 8);
+            const top = new THREE.Mesh(
+              topGeometry,
+              new THREE.MeshStandardMaterial({ color: baseColor, roughness: .48, metalness: feature === "mine" ? .25 : .08 })
+            );
+            top.position.y = .13;
+            top.castShadow = true;
+            marker.add(top);
+            group.add(marker);
+            dressing.rotator = marker;
+          }
+        } else if (type === "grain") {
+          const rotator = new THREE.Group();
+          rotator.userData.spinSpeed = .75;
+          rotator.scale.set(1.48, 1.48, 1.48);
+          for (let i = -1; i <= 1; i += 1) {
+            const stem = new THREE.Mesh(
+              new THREE.CylinderGeometry(.006, .006, .18, 6),
+              new THREE.MeshStandardMaterial({ color: 0x7f8d3f, roughness: .7 })
+            );
+            stem.position.set(i * .045, .09, 0);
+            stem.rotation.z = -i * .22;
+            stem.castShadow = true;
+            rotator.add(stem);
+
+            const head = new THREE.Mesh(
+              new THREE.SphereGeometry(.026, 8, 6),
+              new THREE.MeshStandardMaterial({ color: 0xd8b94c, roughness: .62 })
+            );
+            head.scale.set(.72, 1.45, .72);
+            head.position.set(i * .045, .19, 0);
+            head.castShadow = true;
+            rotator.add(head);
+          }
+          group.add(rotator);
+          dressing.rotator = rotator;
+        } else if (type === "barracks") {
+          const rotator = new THREE.Group();
+          rotator.userData.spinSpeed = .6;
+          rotator.scale.set(1.38, 1.38, 1.38);
+          const shaftMaterial = new THREE.MeshStandardMaterial({ color: 0x5b382a, roughness: .65 });
+          const metalMaterial = new THREE.MeshStandardMaterial({ color: 0xd0c6af, roughness: .38, metalness: .25 });
+          [-1, 1].forEach((side) => {
+            const weapon = new THREE.Group();
+            const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.008, .008, .28, 8), shaftMaterial);
+            shaft.position.y = .13;
+            shaft.castShadow = true;
+            weapon.add(shaft);
+
+            const blade = new THREE.Mesh(new THREE.ConeGeometry(.028, .07, 4), metalMaterial);
+            blade.position.y = .295;
+            blade.rotation.y = Math.PI / 4;
+            blade.castShadow = true;
+            weapon.add(blade);
+
+            weapon.rotation.z = side * .62;
+            weapon.position.x = side * .025;
+            rotator.add(weapon);
+          });
+          const binding = new THREE.Mesh(
+            new THREE.SphereGeometry(.025, 8, 6),
+            new THREE.MeshStandardMaterial({ color: 0x9b352d, roughness: .55 })
+          );
+          binding.position.y = .14;
+          rotator.add(binding);
+          group.add(rotator);
+          dressing.rotator = rotator;
+        } else if (type === "land") {
+          for (let i = 0; i < 3; i += 1) {
+            const tree = new THREE.Mesh(
+              new THREE.ConeGeometry(.08, .28, 6),
+              new THREE.MeshStandardMaterial({ color: 0x2f6f4b, roughness: .72 })
+            );
+            tree.position.set((i - 1) * .18 + seededJitter(x, y, i) * .08, .14, seededJitter(y, x, i) * .28);
+            tree.castShadow = true;
+            group.add(tree);
+          }
+        } else if (type === "water") {
+          const ripple = new THREE.Mesh(
+            new THREE.CircleGeometry(.08, 14),
+            new THREE.MeshBasicMaterial({ color: 0xb5f3f4, transparent: true, opacity: .68 })
+          );
+          ripple.rotation.x = -Math.PI / 2;
+          ripple.position.y = .018;
+          group.add(ripple);
+        } else if (type === "mountain") {
+          const rock = new THREE.Mesh(
+            new THREE.ConeGeometry(.13, .2, 5),
+            new THREE.MeshStandardMaterial({ color: 0x5e4b38, roughness: .82 })
+          );
+          rock.position.y = .12;
+          rock.castShadow = true;
+          group.add(rock);
+        }
+
+        scene.add(group);
+        return dressing;
+      }
+
+      function createCityWalls() {
+        Object.values(cityDefs).forEach(city => {
+          if (city.cells.length < 2) return;
+          const cells = new Set(city.cells.map(cell => key(cell[0], cell[1])));
+          const wallColor = cityWallColor(city);
+          const wallMaterial = new THREE.MeshBasicMaterial({
+            color: wallColor,
+            depthTest: true,
+            polygonOffset: true,
+            polygonOffsetFactor: -2,
+            polygonOffsetUnits: -2,
+            transparent: true,
+            opacity: .9,
+            side: THREE.DoubleSide
+          });
+          city.cells.forEach(cell => {
+            const [x, y] = cell;
+            const pos = worldPos(x, y);
+            const top = tileTopY(terrainType(rawMap[y][x]));
+            const edges = [
+              { dx: 0, dy: -1, px: 0, pz: -TILE_STEP / 2, sx: TILE_STEP, sz: .035 },
+              { dx: 0, dy: 1, px: 0, pz: TILE_STEP / 2, sx: TILE_STEP, sz: .035 },
+              { dx: -1, dy: 0, px: -TILE_STEP / 2, pz: 0, sx: .035, sz: TILE_STEP },
+              { dx: 1, dy: 0, px: TILE_STEP / 2, pz: 0, sx: .035, sz: TILE_STEP }
+            ];
+
+            edges.forEach(edge => {
+              if (cells.has(key(x + edge.dx, y + edge.dy))) return;
+              const outline = new THREE.Mesh(
+                new THREE.PlaneGeometry(edge.sx, edge.sz),
+                wallMaterial.clone()
+              );
+              outline.rotation.x = -Math.PI / 2;
+              outline.position.set(pos.x + edge.px, top, pos.z + edge.pz);
+              outline.renderOrder = 2;
+              scene.add(outline);
+              cityWallMeshes.push({ city, wall: outline });
+            });
+          });
+        });
+      }
+
+      function isPrimaryCityCell(cityInfo) {
+        const preferred = ["宫城", "府衙", "内城", "外城", "北门"];
+        const primary = preferred.find(label => cityInfo.city.cells.some(cell => cell[2] === label));
+        if (primary) return cityInfo.label === primary;
+        const first = cityInfo.city.cells.find(cell => terrainType(rawMap[cell[1]][cell[0]]) === "city");
+        return first && first[0] === Number(cityInfo.city.cells[0][0]) && first[1] === Number(cityInfo.city.cells[0][1]);
+      }
+
+      function cityWallColor(city) {
+        const owner = cityControllingOwner(city) || city.owner;
+        return owner === "neutral" ? 0x8f785b : COLORS[owner];
+      }
+
+      function createCityLabels() {
+        Object.values(cityDefs).forEach(city => {
+          const center = cityCenter(city);
+          const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeLabelTexture(city.name), transparent: true }));
+          label.position.set(center.x, .78, center.z);
+          label.scale.set(.92, .3, 1);
+          scene.add(label);
+        });
+      }
+
+      function createMonarchFlag() {
+        monarchFlag = createRulerPiece(COLORS.wu, "孙");
+        scene.add(monarchFlag);
+        updateMonarchPosition();
+      }
+
+      function createAiFlag() {
+        aiFlag = createRulerPiece(COLORS.wei, "曹");
+        scene.add(aiFlag);
+        updateAiPosition();
+      }
+
+      function createRulerPiece(color, markText) {
+        const piece = new THREE.Group();
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(.24, .3, .14, 24), new THREE.MeshStandardMaterial({ color: 0xd6a84f, roughness: .34, metalness: .32 }));
+        base.position.y = .14;
+        base.castShadow = true;
+        piece.add(base);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, .72, 10), new THREE.MeshBasicMaterial({ color: 0xffe2a5 }));
+        pole.position.y = .54;
+        piece.add(pole);
+        const banner = new THREE.Mesh(new THREE.PlaneGeometry(.42, .29), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+        banner.position.set(.22, .7, 0);
+        banner.rotation.y = -.18;
+        piece.add(banner);
+        const mark = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeLabelTexture(markText), transparent: true }));
+        mark.position.set(.22, .7, .04);
+        mark.scale.set(.3, .18, 1);
+        piece.add(mark);
+        return piece;
+      }
+
+      function makeLabelTexture(text) {
+        const canvas = document.createElement("canvas");
+        canvas.width = 256;
+        canvas.height = 96;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "rgba(16, 18, 24, .84)";
+        roundRect(ctx, 16, 18, 224, 56, 12);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(255, 213, 122, .78)";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.fillStyle = "#fff1cf";
+        ctx.font = "700 30px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(text, 128, 47);
+        const texture = new THREE.CanvasTexture(canvas);
+        if ("colorSpace" in texture && THREE.SRGBColorSpace) texture.colorSpace = THREE.SRGBColorSpace;
+        else texture.encoding = THREE.sRGBEncoding;
+        return texture;
+      }
+
+      function roundRect(ctx, x, y, width, height, radius) {
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.arcTo(x + width, y, x + width, y + height, radius);
+        ctx.arcTo(x + width, y + height, x, y + height, radius);
+        ctx.arcTo(x, y + height, x, y, radius);
+        ctx.arcTo(x, y, x + width, y, radius);
+        ctx.closePath();
+      }
+
+      function rollDice() {
+        if (moveTween) return;
+        if (state.currentPlayer !== "wu") return;
+        state.dice = Math.floor(Math.random() * 6) + 1;
+        state.canChooseDirection = true;
+        state.hasActed = true;
+        state.objectives = generateObjectives();
+        els.turn.textContent = state.dice;
+        els.phase.textContent = "选择军令";
+        els.log.textContent = `掷出 ${state.dice}。请选择一个军令目标，部队会自动沿路线推进 ${state.dice} 格。`;
+        renderHud();
+      }
+
+      function moveLine(dx, dy) {
+        if (moveTween) return;
+        if (state.currentPlayer !== "wu") return;
+        if (!state.canChooseDirection || state.dice <= 0) {
+          els.log.textContent = "请先掷骰，再选择一个方向直线移动。";
+          return;
+        }
+
+        const path = buildPathFrom(state.x, state.y, dx, dy, state.dice);
+
+        if (path.length === 0) {
+          els.log.textContent = "这个方向被山岭、水域或地图边界挡住，不能移动。";
+          return;
+        }
+
+        state.canChooseDirection = false;
+        state.food = Math.max(0, state.food - path.length * 45);
+        els.phase.textContent = "直线行军";
+        if (DIAGNOSTIC_MINIMAL_BOARD) {
+          const dice = state.dice;
+          const last = path[path.length - 1];
+          state.x = last.x;
+          state.y = last.y;
+          state.dice = 0;
+          els.turn.textContent = "?";
+          els.phase.textContent = "抵达地格";
+          els.log.textContent = `向${directionLabel(dx, dy)}直线移动 ${path.length} 格${path.length < dice ? "，因地形阻挡提前停下。" : "。"}`;
+          renderHud();
+          return;
+        }
+        moveTween = {
+          path,
+          index: 0,
+          from: monarchFlag.position.clone(),
+          to: flagWorldPos(path[0].x, path[0].y),
+          start: performance.now(),
+          duration: 220
+        };
+        els.log.textContent = `向${directionLabel(dx, dy)}直线移动 ${path.length} 格${path.length < state.dice ? "，因地形阻挡提前停下。" : "。"}`;
+        renderHud();
+      }
+
+      function chooseObjective(index) {
+        if (moveTween || state.currentPlayer !== "wu") return;
+        if (!state.canChooseDirection || state.dice <= 0) {
+          els.log.textContent = "请先掷骰，再选择军令目标。";
+          return;
+        }
+        const objective = state.objectives[index];
+        if (!objective || !objective.path.length) {
+          els.log.textContent = "这个目标暂时没有可行路线。";
+          return;
+        }
+        const path = objective.path.slice(0, state.dice);
+        state.canChooseDirection = false;
+        state.food = Math.max(0, state.food - path.length * objective.foodCost);
+        els.phase.textContent = "执行军令";
+        moveTween = {
+          path,
+          index: 0,
+          from: monarchFlag.position.clone(),
+          to: flagWorldPos(path[0].x, path[0].y),
+          start: performance.now(),
+          duration: 220
+        };
+        els.log.textContent = `执行「${objective.title}」，向 ${objective.targetName} 推进 ${path.length} 格${path.length < objective.path.length ? "，尚未抵达目标。" : "，抵达目标。"}`;
+        renderHud();
+      }
+
+      function handleKey(event) {
+        if (!["Digit1", "Digit2", "Digit3", "Digit4"].includes(event.code)) return;
+        event.preventDefault();
+        chooseObjective(Number(event.code.replace("Digit", "")) - 1);
+      }
+
+      function claimTile() {
+        const info = cityByCoord.get(key(state.x, state.y));
+        if (!info) {
+          els.log.textContent = "当前不是城池格。普通地块不能占领。";
+          return;
+        }
+        state.selectedCityId = info.id;
+        const owner = cityControllingOwner(info.city);
+        if (owner && owner !== "wu") {
+          openAttackModal(info.city, owner);
+          return;
+        }
+        const result = claimCityCell("wu", state, state.x, state.y);
+        els.log.textContent = result.message;
+        refreshTiles();
+        renderHud();
+        if (result.captured) openGarrisonModal(info.city, "wu");
+      }
+
+      function setTarget() {
+        state.targetX = state.x;
+        state.targetY = state.y;
+        els.log.textContent = "已把当前格设为目标。后续可以用距离提示引导玩家选择最近路线。";
+        refreshTiles();
+        renderHud();
+      }
+
+      function claimCityCell(owner, actor, x, y) {
+        const info = cityByCoord.get(key(x, y));
+        if (!info) return { ok: false, message: "当前不是城池格。" };
+        if (isCityControlledBy(info.city, owner)) {
+          return { ok: false, message: `${info.city.name} 已由${ownerLabel(owner)}完全控制。` };
+        }
+
+        const coord = key(x, y);
+        const coinCost = 120 + info.city.cells.length * 45;
+        const foodCost = 80 + info.city.cells.length * 20;
+        const troopCost = 180 + info.city.cells.length * 55;
+        if (actor.coins < coinCost || actor.food < foodCost || actor.troops < troopCost) {
+          return { ok: false, message: `${ownerLabel(owner)}资源不足，占领 ${info.city.name} 需要 ${coinCost} 铜钱、${foodCost} 粮草、${troopCost} 兵力。` };
+        }
+
+        state.owners.set(coord, owner);
+        actor.coins = Math.max(0, actor.coins - coinCost);
+        actor.food = Math.max(0, actor.food - foodCost);
+        actor.troops = Math.max(0, actor.troops - troopCost);
+
+        const controlled = cityProgressNumber(info.city, owner);
+        const threshold = cityThreshold(info.city);
+        if (controlled >= threshold) {
+          setCityOwner(info.city, owner);
+          actor.hegemony += cityHegemony(info.city);
+          if (owner !== "wu") autoAssignGarrison(info.city, owner, actor);
+          return {
+            ok: true,
+            captured: true,
+            message: `${ownerLabel(owner)}占领 ${info.city.name} 成功，占据 ${controlled}/${info.city.cells.length} 格达到半数门槛，整座城归${ownerLabel(owner)}。`
+          };
+        }
+
+        return {
+          ok: true,
+          captured: false,
+          message: `${ownerLabel(owner)}控制 ${info.city.name} · ${info.label}，当前 ${controlled}/${threshold}，达到半数即可整城归属。`
+        };
+      }
+
+      function raidTile() {
+        const info = cityByCoord.get(key(state.x, state.y));
+        if (!info) {
+          els.log.textContent = "敌军反扑通常发生在城池格。";
+          return;
+        }
+        const coord = key(state.x, state.y);
+        if (state.owners.get(coord) !== "wu") {
+          els.log.textContent = "当前格尚未被吴控制，无法降低占领进度。";
+          return;
+        }
+        reduceCityBelowThreshold(info.city, "wu");
+        els.log.textContent = `模拟争夺，${info.city.name} 的吴方控制被打到半数以下。`;
+        refreshTiles();
+        renderHud();
+      }
+
+      function nextTurn() {
+        if (moveTween || aiMoveTween || state.currentPlayer !== "wu") return;
+        const income = collectIncome("wu", state);
+        openIncomeModal("吴方", income, () => {
+          state.currentPlayer = "wei";
+          state.dice = 0;
+          state.canChooseDirection = false;
+          state.hasActed = false;
+          els.turn.textContent = "?";
+          els.phase.textContent = "魏方回合";
+          els.log.textContent = income.coins
+            ? `吴方结算：收益 +${income.coins} 铜钱、+${income.troops} 兵力、+${income.food} 粮草。魏方开始行动。`
+            : "吴方暂无城池收益。魏方开始行动。";
+          renderHud();
+          window.setTimeout(runAiTurn, 700);
+        });
+      }
+
+      function resetMap() {
+        state.x = 5;
+        state.y = 12;
+        state.targetX = 9;
+        state.targetY = 2;
+        state.turn = 1;
+        state.dice = 0;
+        state.canChooseDirection = false;
+        state.hasActed = false;
+        state.objectives = [];
+        state.troops = 9200;
+        state.food = 5100;
+        state.coins = 1200;
+        state.hegemony = 0;
+        state.currentPlayer = "wu";
+        state.ai.x = 6;
+        state.ai.y = 0;
+        state.ai.dice = 0;
+        state.ai.troops = 9200;
+        state.ai.food = 5100;
+        state.ai.coins = 1200;
+        state.ai.hegemony = 0;
+        state.owners = new Map(initialOwners);
+        state.cityLevels = new Map(Object.keys(cityDefs).map(id => [id, 1]));
+        cityGarrisons.clear();
+        state.selectedCityId = "jianye";
+        state.inspectCityId = null;
+        els.turn.textContent = "?";
+        els.phase.textContent = "吴方回合";
+        els.log.textContent = "地图已重置。吴方先手掷骰，魏方 AI 会在你结束回合后行动。";
+        updateMonarchPosition();
+        updateAiPosition();
+        refreshTiles();
+        renderHud();
+      }
+
+      function runAiTurn() {
+        if (state.currentPlayer !== "wei") return;
+        const income = collectIncome("wei", state.ai);
+        const dice = Math.floor(Math.random() * 6) + 1;
+        state.ai.dice = dice;
+        els.turn.textContent = dice;
+        els.phase.textContent = "魏方掷骰";
+        const choice = chooseAiMove(dice);
+        let moveText = `魏方掷出 ${dice}`;
+        if (choice.path.length) {
+          state.ai.food = Math.max(0, state.ai.food - choice.path.length * 45);
+          moveText += `，向${choice.label}移动 ${choice.path.length} 格`;
+          startAiMove(choice.path, () => finishAiTurn(income, moveText));
+          renderHud();
+          return;
+        } else {
+          moveText += "，四周受阻，原地停留";
+        }
+
+        finishAiTurn(income, moveText);
+      }
+
+      function finishAiTurn(income, moveText) {
+        const landingInfo = cityByCoord.get(key(state.ai.x, state.ai.y));
+        let claim = { ok: false, message: "" };
+        if (landingInfo) {
+          const landingOwner = cityControllingOwner(landingInfo.city);
+          if (landingOwner && landingOwner !== "wei") {
+            const attackerHero = heroPicks("wei", `${landingInfo.city.name}-attack`)[0];
+            const attackTroops = Math.min(state.ai.troops, 800 + landingInfo.city.cells.length * 80);
+            const attackFood = Math.min(state.ai.food, 480 + landingInfo.city.cells.length * 45);
+            const defender = cityGarrisons.get(landingInfo.id) || makeFallbackGarrison(landingInfo.id, landingInfo.city, landingOwner);
+            startBattleProcess({
+              city: landingInfo.city,
+              attackerOwner: "wei",
+              defenderOwner: landingOwner,
+              attacker: state.ai,
+              attackerHero,
+              attackTroops,
+              attackFood,
+              defender,
+              auto: true,
+              onDone: (battle) => completeAiTurn(income, moveText, { ok: true, message: battle.win ? `魏方攻下 ${landingInfo.city.name}。` : `魏方攻打 ${landingInfo.city.name} ${battle.retreat ? "撤兵" : "失败"}。` })
+            });
+            return;
+          } else {
+            claim = claimCityCell("wei", state.ai, state.ai.x, state.ai.y);
+          }
+        } else {
+          const event = applyTileFeatureEvent("wei", state.ai, state.ai.x, state.ai.y, true);
+          if (event) claim = { ok: true, message: event };
+        }
+        completeAiTurn(income, moveText, claim);
+      }
+
+      function completeAiTurn(income, moveText, claim) {
+        const incomeText = income.coins
+          ? `魏方结算 +${income.coins} 铜钱、+${income.troops} 兵力、+${income.food} 粮草。`
+          : "";
+        const claimText = claim.ok ? claim.message : "";
+        state.currentPlayer = "wu";
+        state.turn += 1;
+        state.dice = 0;
+        state.ai.dice = 0;
+        state.canChooseDirection = false;
+        state.hasActed = false;
+        state.objectives = [];
+        els.turn.textContent = "?";
+        els.phase.textContent = "吴方回合";
+        els.log.textContent = `${incomeText}${moveText}。${claimText ? `${claimText} ` : ""}轮到吴方。`;
+        refreshTiles();
+        renderHud();
+      }
+
+      function startAiMove(path, onComplete) {
+        if (!aiFlag || !path.length) {
+          onComplete();
+          return;
+        }
+        aiMoveAfterComplete = onComplete;
+        aiMoveTween = {
+          path,
+          index: 0,
+          from: aiFlag.position.clone(),
+          to: flagWorldPos(path[0].x, path[0].y),
+          start: performance.now(),
+          duration: 240
+        };
+      }
+
+      function chooseAiMove(dice) {
+        const directions = [
+          { label: "北", dx: 0, dy: -1 },
+          { label: "西", dx: -1, dy: 0 },
+          { label: "东", dx: 1, dy: 0 },
+          { label: "南", dx: 0, dy: 1 }
+        ];
+        const targets = cityTargetCells("wei");
+        let best = { label: "北", path: [], score: Infinity };
+
+        directions.forEach(direction => {
+          const path = buildPathFrom(state.ai.x, state.ai.y, direction.dx, direction.dy, dice);
+          if (!path.length) return;
+          const end = path[path.length - 1];
+          const distance = targets.length
+            ? Math.min(...targets.map(targetCell => Math.abs(targetCell[0] - end.x) + Math.abs(targetCell[1] - end.y)))
+            : 0;
+          const landingCity = cityByCoord.get(key(end.x, end.y));
+          const score = distance - (landingCity && !isCityControlledBy(landingCity.city, "wei") ? 2 : 0);
+          if (score < best.score) best = { label: direction.label, path, score };
+        });
+
+        return best;
+      }
+
+      function cityTargetCells(owner) {
+        return Object.values(cityDefs)
+          .filter(city => !isCityControlledBy(city, owner))
+          .flatMap(city => city.cells.map(cell => [cell[0], cell[1]]));
+      }
+
+      function cityDetailText(id, city, owner, garrison) {
+        const level = cityLevel(id);
+        const upgrade = upgradeCost(id, city);
+        const ownerText = owner ? ownerLabel(owner) : "空置";
+        const heroText = garrison ? `${garrison.hero.name}（战力 ${garrison.hero.force}，${garrison.hero.tactic}）` : "暂无守城武将";
+        const resourceText = !garrison
+          ? "守城投入：无"
+          : garrison.owner === "wu"
+            ? `守城投入：${garrison.troops} 兵力、${garrison.food} 粮草`
+            : "守城投入：*** 兵力、*** 粮草";
+        return `${city.text} 当前归属：${ownerText}。等级：${level}/5。格数：${city.cells.length}，占领门槛：${cityThreshold(city)}/${city.cells.length}。产出：${cityCoinIncome(city, id)} 铜钱、${cityTroopIncome(city, id)} 兵力、${cityFoodIncome(city, id)} 粮草、${cityHegemony(city, id)} 霸业值。下级消耗：${upgrade ? `${upgrade.coins} 铜钱、${upgrade.troops} 兵力、${upgrade.food} 粮草` : "已满级"}。守城武将：${heroText}。${resourceText}。`;
+      }
+
+      function upgradeSelectedCity() {
+        const currentInfo = cityByCoord.get(key(state.x, state.y));
+        const id = currentInfo?.id || state.inspectCityId || state.selectedCityId;
+        const city = cityDefs[id];
+        if (!city) return;
+        if (!isCityControlledBy(city, "wu")) {
+          els.log.textContent = "只能升级吴方完全占据的城池。";
+          return;
+        }
+        const cost = upgradeCost(id, city);
+        if (!cost) {
+          els.log.textContent = `${city.name} 已经满级。`;
+          return;
+        }
+        if (state.coins < cost.coins || state.troops < cost.troops || state.food < cost.food) {
+          els.log.textContent = `资源不足，升级 ${city.name} 需要 ${cost.coins} 铜钱、${cost.troops} 兵力、${cost.food} 粮草。`;
+          return;
+        }
+        state.coins -= cost.coins;
+        state.troops -= cost.troops;
+        state.food -= cost.food;
+        state.cityLevels.set(id, cityLevel(id) + 1);
+        els.log.textContent = `${city.name} 升至 ${cityLevel(id)} 级，城池产出增强。`;
+        refreshTiles();
+        renderHud();
+      }
+
+      function openGarrisonModal(city, owner) {
+        const id = cityIdOf(city);
+        const picks = heroPicks(owner, city.name);
+        let selected = picks[0];
+        openModal({
+          title: `驻守 ${city.name}`,
+          subtitle: "占领成功后选择 1 名守城武将，并投入兵力与粮草。投入越高，敌人攻城越难。",
+          body: `
+            <div class="hero-grid" id="heroChoices">
+              ${picks.map((hero, index) => heroCard(hero, index === 0)).join("")}
+            </div>
+            <div class="resource-grid">
+              <label>投入兵力<input id="garrisonTroops" type="number" min="0" max="${state.troops}" step="100" value="${Math.min(900, state.troops)}"></label>
+              <label>投入粮草<input id="garrisonFood" type="number" min="0" max="${state.food}" step="100" value="${Math.min(500, state.food)}"></label>
+            </div>
+          `,
+          buttons: [
+            { label: "确认驻守", className: "primary", action: () => {
+              const troops = clampInt(document.getElementById("garrisonTroops").value, 0, state.troops);
+              const food = clampInt(document.getElementById("garrisonFood").value, 0, state.food);
+              state.troops -= troops;
+              state.food -= food;
+              cityGarrisons.set(id, { owner, hero: selected, troops, food });
+              els.log.textContent = `${city.name} 由 ${selected.name} 驻守，投入 ${troops} 兵力、${food} 粮草。`;
+              closeModal();
+              renderHud();
+            } }
+          ]
+        });
+        bindHeroChoices(picks, (hero) => {
+          selected = hero;
+        });
+      }
+
+      function openAttackModal(city, defenderOwner) {
+        const id = cityIdOf(city);
+        const defender = cityGarrisons.get(id) || makeFallbackGarrison(id, city, defenderOwner);
+        const picks = heroPicks("wu", `${city.name}-attack`);
+        let selected = picks[0];
+        openModal({
+          title: `攻打 ${city.name}`,
+          subtitle: `守方：${ownerLabel(defenderOwner)}。选择进攻武将，并投入本次攻城资源。`,
+          body: `
+            <div class="battle-grid">
+              <div class="battle-stat"><span>守城武将</span><strong>${defender.hero.name}</strong><span>战力 ${defender.hero.force} · ${defender.hero.tactic}</span></div>
+              <div class="battle-stat"><span>守城资源</span><strong>***</strong><span>敌方投入不公开</span></div>
+            </div>
+            <div class="hero-grid" id="heroChoices">
+              ${picks.map((hero, index) => heroCard(hero, index === 0)).join("")}
+            </div>
+            <div class="resource-grid">
+              <label>投入兵力<input id="attackTroops" type="number" min="0" max="${state.troops}" step="100" value="${Math.min(1000, state.troops)}"></label>
+              <label>投入粮草<input id="attackFood" type="number" min="0" max="${state.food}" step="100" value="${Math.min(600, state.food)}"></label>
+            </div>
+          `,
+          buttons: [
+            { label: "发起攻城", className: "danger", action: () => {
+              const troops = clampInt(document.getElementById("attackTroops").value, 0, state.troops);
+              const food = clampInt(document.getElementById("attackFood").value, 0, state.food);
+              startBattleProcess({
+                city,
+                attackerOwner: "wu",
+                defenderOwner,
+                attacker: state,
+                attackerHero: selected,
+                attackTroops: troops,
+                attackFood: food,
+                defender,
+                auto: false,
+                onDone: (result) => {
+                  openBattleResultModal(result);
+                  refreshTiles();
+                  renderHud();
+                }
+              });
+            } }
+          ]
+        });
+        bindHeroChoices(picks, (hero) => {
+          selected = hero;
+        });
+      }
+
+      function startBattleProcess({ city, attackerOwner, defenderOwner, attacker, attackerHero, attackTroops, attackFood, defender, auto = false, onDone = null }) {
+        const id = cityIdOf(city);
+        if (attackTroops <= 0) {
+          els.log.textContent = "没有投入兵力，无法攻城。";
+          return;
+        }
+        if (battleTimer) window.clearInterval(battleTimer);
+        attacker.troops = Math.max(0, attacker.troops - attackTroops);
+        attacker.food = Math.max(0, attacker.food - attackFood);
+        const session = {
+          city, id, attackerOwner, defenderOwner, attacker, attackerHero,
+          defenderHero: defender.hero,
+          attackTroopsMax: Math.max(1, attackTroops),
+          attackFoodMax: Math.max(1, attackFood),
+          defendTroopsMax: Math.max(1, defender.troops),
+          defendFoodMax: Math.max(1, defender.food),
+          attackTroops,
+          attackFood,
+          defendTroops: defender.troops,
+          defendFood: defender.food,
+          attackerTroopLoss: 0,
+          attackerFoodLoss: 0,
+          defenderTroopLoss: 0,
+          defenderFoodLoss: 0,
+          round: 0,
+          log: [],
+          auto,
+          onDone
+        };
+        renderBattleProcess(session);
+        battleTimer = window.setInterval(() => battleStep(session), auto ? 760 : 920);
+      }
+
+      function battleStep(session) {
+        session.round += 1;
+        const attackPower = heroPower(session.attackerHero, session.attackTroops, session.attackFood, "attack");
+        const defensePower = heroPower(session.defenderHero, session.defendTroops, session.defendFood, "defense");
+        const attackSkill = heroBattleBonus(session.attackerHero, "attack", session.round);
+        const defenseSkill = heroBattleBonus(session.defenderHero, "defense", session.round);
+        const attackHit = Math.max(40, attackPower + attackSkill - defensePower * .28);
+        const defenseHit = Math.max(32, defensePower + defenseSkill - attackPower * .22);
+        const defenderTroopLoss = Math.min(session.defendTroops, Math.ceil(attackHit * 2.6));
+        const defenderFoodLoss = Math.min(session.defendFood, Math.ceil(attackHit * 1.45));
+        const attackerTroopLoss = Math.min(session.attackTroops, Math.ceil(defenseHit * 2.25));
+        const attackerFoodLoss = Math.min(session.attackFood, Math.ceil(defenseHit * 1.2));
+
+        session.attackTroops -= attackerTroopLoss;
+        session.attackFood -= attackerFoodLoss;
+        session.defendTroops -= defenderTroopLoss;
+        session.defendFood -= defenderFoodLoss;
+        session.attackerTroopLoss += attackerTroopLoss;
+        session.attackerFoodLoss += attackerFoodLoss;
+        session.defenderTroopLoss += defenderTroopLoss;
+        session.defenderFoodLoss += defenderFoodLoss;
+
+        const attackerLine = attackSkill > 0 ? `${session.attackerHero.name}发动${session.attackerHero.tactic}，额外压制 ${Math.round(attackSkill)}。` : `${session.attackerHero.name}正面推进。`;
+        const defenderLine = defenseSkill > 0 ? `${session.defenderHero.name}发动${session.defenderHero.tactic}，守势增强 ${Math.round(defenseSkill)}。` : `${session.defenderHero.name}组织守军反击。`;
+        session.log.unshift(`第 ${session.round} 轮：${attackerLine}${defenderLine}攻方损失 ${attackerTroopLoss} 兵、${attackerFoodLoss} 粮；守方损失 ${defenderTroopLoss} 兵、${defenderFoodLoss} 粮。`);
+
+        renderBattleProcess(session);
+        if (session.attackTroops <= 0 || session.defendTroops <= 0 || session.round >= 8) {
+          finishBattleProcess(session, { retreat: false });
+        }
+      }
+
+      function finishBattleProcess(session, { retreat }) {
+        if (battleTimer) {
+          window.clearInterval(battleTimer);
+          battleTimer = null;
+        }
+        if (retreat) {
+          session.attacker.troops += session.attackTroops;
+          session.attacker.food += session.attackFood;
+        }
+
+        const win = !retreat && session.defendTroops <= 0 && session.attackTroops > 0;
+        if (win) {
+          setCityOwner(session.city, session.attackerOwner);
+          cityGarrisons.set(session.id, {
+            owner: session.attackerOwner,
+            hero: session.attackerHero,
+            troops: session.attackTroops,
+            food: session.attackFood
+          });
+          session.attacker.hegemony += cityHegemony(session.city);
+        } else {
+          cityGarrisons.set(session.id, {
+            owner: session.defenderOwner,
+            hero: session.defenderHero,
+            troops: Math.max(0, session.defendTroops),
+            food: Math.max(0, session.defendFood)
+          });
+        }
+
+        const result = {
+          city: session.city,
+          win,
+          retreat,
+          attackerHero: session.attackerHero,
+          defenderHero: session.defenderHero,
+          attackPower: heroPower(session.attackerHero, session.attackTroops, session.attackFood, "attack"),
+          defensePower: heroPower(session.defenderHero, session.defendTroops, session.defendFood, "defense"),
+          attackerTroopLoss: session.attackerTroopLoss,
+          attackerFoodLoss: session.attackerFoodLoss,
+          defenderTroopLoss: session.defenderTroopLoss,
+          defenderFoodLoss: session.defenderFoodLoss,
+          attackerRemainTroops: session.attackTroops,
+          attackerRemainFood: session.attackFood,
+          defenderOwner: session.defenderOwner,
+          attackerOwner: session.attackerOwner
+        };
+        if (session.auto) {
+          openBattleResultModal(result, () => {
+            if (session.onDone) session.onDone(result);
+          });
+        } else if (session.onDone) {
+          session.onDone(result);
+        }
+      }
+
+      function renderBattleProcess(session) {
+        const autoText = session.auto ? "AI 攻城会自动打到底，直到一方兵力为 0。" : "你可以观察战况，形势不利时撤兵回收剩余投入。";
+        openModal({
+          title: `${session.city.name} · 攻城中`,
+          subtitle: autoText,
+          body: `
+            <div class="battle-grid">
+              ${battleSideHtml("攻方", session.attackerHero, session.attackTroops, session.attackTroopsMax, session.attackFood, session.attackFoodMax)}
+              ${battleSideHtml("守方", session.defenderHero, session.defendTroops, session.defendTroopsMax, session.defendFood, session.defendFoodMax)}
+            </div>
+            <div class="battle-flow">
+              <div class="battle-line"><strong>胜负条件</strong>兵力先归 0 的一方立即判负。武将技能会在每轮影响伤害和资源损耗。</div>
+              <div class="battle-log">${session.log.length ? session.log.map(line => `<div class="battle-line">${line}</div>`).join("") : `<div class="battle-line">攻城部队正在列阵，下一轮开始交战。</div>`}</div>
+            </div>
+          `,
+          buttons: session.auto
+            ? []
+            : [{ label: "撤兵", className: "secondary", action: () => finishBattleProcess(session, { retreat: true }) }]
+        });
+      }
+
+      function battleSideHtml(label, hero, troops, troopMax, food, foodMax) {
+        return `
+          <div class="battle-side">
+            <span>${label}</span>
+            <strong>${hero.name} · ${hero.tactic}</strong>
+            <span>战力 ${hero.force} · 兵力 ${Math.max(0, troops)} · 粮草 ${Math.max(0, food)}</span>
+            <div class="battle-bars">
+              <div class="battle-bar"><i style="--value:${Math.max(0, Math.min(100, troops / troopMax * 100))}%"></i></div>
+              <div class="battle-bar food"><i style="--value:${Math.max(0, Math.min(100, food / foodMax * 100))}%"></i></div>
+            </div>
+          </div>
+        `;
+      }
+
+      function heroBattleBonus(hero, mode, round) {
+        if (hero.tactic === "奇袭" && mode === "attack" && round === 1) return 30;
+        if (hero.tactic === "突阵" && mode === "attack") return 18;
+        if (hero.tactic === "火攻" && mode === "attack" && round % 2 === 0) return 26;
+        if (hero.tactic === "稳守" && mode === "defense") return 24;
+        if (hero.tactic === "虎卫" && mode === "defense") return 20;
+        if (hero.tactic === "苦肉" && mode === "defense" && round >= 3) return 28;
+        if (hero.tactic === "奇策") return 16;
+        return 0;
+      }
+
+      function openBattleResultModal(result, afterClose = null) {
+        const outcome = result.retreat ? "撤兵" : result.win ? "攻城成功" : "攻城失败";
+        openModal({
+          title: `${result.city.name} · ${outcome}`,
+          subtitle: result.retreat ? "剩余投入已回收到君主资源。" : result.win ? "城池归攻方控制，进攻武将临时转为守城武将。" : "守方仍控制城池，但守城资源已被消耗。",
+          body: `
+            <div class="battle-grid">
+              <div class="battle-stat"><span>攻方</span><strong>${result.attackerHero.name} · ${Math.round(result.attackPower)}</strong><span>损失 ${result.attackerTroopLoss} 兵力、${result.attackerFoodLoss} 粮草${result.retreat ? `，回收 ${result.attackerRemainTroops} 兵力、${result.attackerRemainFood} 粮草` : ""}</span></div>
+              <div class="battle-stat"><span>守方</span><strong>${result.defenderHero.name} · ${Math.round(result.defensePower)}</strong><span>损失 ${result.defenderTroopLoss} 兵力、${result.defenderFoodLoss} 粮草</span></div>
+            </div>
+          `,
+          buttons: [{ label: "知道了", className: "secondary", action: closeModal }],
+          afterClose
+        });
+        els.log.textContent = `${result.city.name} ${outcome}。攻方剩余 ${result.attackerRemainTroops || 0} 兵力，守方损失 ${result.defenderTroopLoss} 兵力。`;
+      }
+
+      function openIncomeModal(ownerName, income, afterClose) {
+        openModal({
+          title: `${ownerName}回合产出`,
+          subtitle: "已占据城池在回合结束时结算资源。",
+          body: `
+            <div class="income-list">
+              ${income.rows.length ? income.rows.map(row => `
+                <div class="income-row"><span>${row.name} · Lv.${row.level}</span><strong>+${row.coins} 铜钱 · +${row.troops} 兵力 · +${row.food} 粮草 · +${row.hegemony} 霸业值</strong></div>
+              `).join("") : `<div class="income-row"><strong>暂无城池产出</strong><span>先占领城池后，下一回合结束会开始收取资源。</span></div>`}
+              <div class="income-row"><span>合计</span><strong>+${income.coins} 铜钱 · +${income.troops} 兵力 · +${income.food} 粮草 · +${income.hegemony} 霸业值</strong></div>
+            </div>
+          `,
+          buttons: [{ label: "继续", className: "secondary", action: closeModal }],
+          afterClose
+        });
+      }
+
+      function openModal({ title, subtitle = "", body = "", buttons = [], afterClose = null }) {
+        modalAfterClose = afterClose;
+        els.modalTitle.textContent = title;
+        els.modalSubtitle.textContent = subtitle;
+        els.modalBody.innerHTML = body;
+        els.modalFoot.innerHTML = "";
+        buttons.forEach(button => {
+          const el = document.createElement("button");
+          el.type = "button";
+          el.className = button.className || "secondary";
+          el.textContent = button.label;
+          el.addEventListener("click", button.action);
+          els.modalFoot.appendChild(el);
+        });
+        els.modalLayer.classList.add("is-open");
+        els.modalLayer.setAttribute("aria-hidden", "false");
+      }
+
+      function closeModal() {
+        els.modalLayer.classList.remove("is-open");
+        els.modalLayer.setAttribute("aria-hidden", "true");
+        const callback = modalAfterClose;
+        modalAfterClose = null;
+        if (callback) callback();
+      }
+
+      function heroCard(hero, selected) {
+        return `<button class="hero-card${selected ? " is-selected" : ""}" type="button" data-hero="${hero.name}"><span>${hero.tactic}</span><strong>${hero.name}</strong><span>战力 ${hero.force}</span><p>${hero.text}</p></button>`;
+      }
+
+      function bindHeroChoices(picks, onSelect) {
+        document.querySelectorAll("#heroChoices .hero-card").forEach(button => {
+          button.addEventListener("click", () => {
+            document.querySelectorAll("#heroChoices .hero-card").forEach(item => item.classList.remove("is-selected"));
+            button.classList.add("is-selected");
+            onSelect(picks.find(hero => hero.name === button.dataset.hero) || picks[0]);
+          });
+        });
+      }
+
+      function heroPicks(owner, seed) {
+        const offset = Math.abs(hashCode(`${owner}-${seed}-${state.turn}`)) % HEROES.length;
+        return [0, 1, 2].map(i => HEROES[(offset + i * 2) % HEROES.length]);
+      }
+
+      function autoAssignGarrison(city, owner, actor) {
+        const id = cityIdOf(city);
+        if (cityGarrisons.has(id)) return;
+        const hero = heroPicks(owner, city.name)[0];
+        const troops = Math.min(actor.troops, 600 + city.cells.length * 80);
+        const food = Math.min(actor.food, 360 + city.cells.length * 45);
+        actor.troops -= troops;
+        actor.food -= food;
+        cityGarrisons.set(id, { owner, hero, troops, food });
+      }
+
+      function makeFallbackGarrison(id, city, owner) {
+        const hero = heroPicks(owner, city.name)[0];
+        const fallback = { owner, hero, troops: 650 + city.cells.length * 120, food: 420 + city.cells.length * 70 };
+        cityGarrisons.set(id, fallback);
+        return fallback;
+      }
+
+      function heroPower(hero, troops, food, mode) {
+        const troopRate = hero.tactic === "突阵" || hero.tactic === "虎卫" ? .065 : .05;
+        const foodRate = hero.tactic === "火攻" || hero.tactic === "奇策" ? .055 : .038;
+        const guardBonus = mode === "defense" && (hero.tactic === "稳守" || hero.tactic === "苦肉") ? 18 : 0;
+        return hero.force + troops * troopRate + food * foodRate + guardBonus;
+      }
+
+      function clampInt(value, min, max) {
+        const parsed = Number.parseInt(value, 10);
+        return Math.min(max, Math.max(min, Number.isFinite(parsed) ? parsed : 0));
+      }
+
+      function hashCode(text) {
+        let hash = 0;
+        for (let i = 0; i < text.length; i += 1) {
+          hash = ((hash << 5) - hash) + text.charCodeAt(i);
+          hash |= 0;
+        }
+        return hash;
+      }
+
+      function cityIdOf(city) {
+        return Object.entries(cityDefs).find(([, item]) => item === city)?.[0] || "";
+      }
+
+      function refreshTiles() {
+        tileMeshes.forEach((entry, coord) => {
+          const [x, y] = coord.split(",").map(Number);
+          const color = tileColor(x, y, entry.type);
+          entry.mesh.material.color.setHex(color);
+          entry.mesh.material.emissive.setHex(0x000000);
+          entry.mesh.material.emissiveIntensity = 0;
+          if (entry.frame) {
+            entry.frame.material.color.setHex(frameColor(x, y));
+            entry.frame.material.opacity = frameOpacity(x, y);
+          }
+          if (entry.dressing?.flag && entry.cityInfo) {
+            const owner = state.owners.get(coord) || entry.cityInfo.owner;
+            entry.dressing.flag.material.color.setHex(owner === "neutral" ? 0x8f7d62 : COLORS[owner]);
+          }
+        });
+        cityWallMeshes.forEach(({ city, wall }) => {
+          wall.material.color.setHex(cityWallColor(city));
+        });
+      }
+
+      function renderHud() {
+        const coord = key(state.x, state.y);
+        const info = cityByCoord.get(coord);
+        const terrain = terrainType(rawMap[state.y][state.x]);
+        const feature = tileFeature(state.x, state.y, terrain);
+        const targetDistance = Math.abs(state.targetX - state.x) + Math.abs(state.targetY - state.y);
+        const isHumanTurn = state.currentPlayer === "wu";
+        const inspectedCity = state.inspectCityId ? cityDefs[state.inspectCityId] : null;
+        const selectedCity = inspectedCity || (info ? info.city : null);
+        const selectedId = state.inspectCityId || (info ? info.id : null);
+        const selectedOwner = selectedCity ? cityControllingOwner(selectedCity) : null;
+        const selectedGarrison = selectedId ? cityGarrisons.get(selectedId) : null;
+        els.location.textContent = info ? `${info.city.name} · ${info.label}` : featureLabel(feature);
+        els.move.textContent = state.coins.toLocaleString("zh-CN");
+        els.troop.textContent = state.troops.toLocaleString("zh-CN");
+        els.food.textContent = state.food.toLocaleString("zh-CN");
+        els.distance.textContent = state.hegemony.toLocaleString("zh-CN");
+        if (selectedCity) {
+          els.tileType.textContent = `城池详情 · ${cityProgress(selectedCity)}`;
+          els.tileName.textContent = !state.inspectCityId && info ? `${info.city.name} · ${info.label}` : selectedCity.name;
+          els.tileText.textContent = cityDetailText(selectedId, selectedCity, selectedOwner, selectedGarrison);
+        } else {
+          els.tileType.textContent = `地格事件 · ${featureLabel(feature)}`;
+          els.tileName.textContent = featureLabel(feature);
+          els.tileText.textContent = featureText(feature);
+        }
+        els.claim.textContent = info && cityControllingOwner(info.city) && cityControllingOwner(info.city) !== "wu" ? "攻打城池" : "占领城池";
+        els.claim.disabled = !isHumanTurn || !info || isCityControlledBy(info.city, "wu");
+        els.upgrade.disabled = !isHumanTurn || !selectedCity || !selectedId || !isCityControlledBy(selectedCity, "wu") || cityLevel(selectedId) >= 5;
+        els.target.disabled = !isHumanTurn;
+        els.raid.disabled = !isHumanTurn || !info || !isCityControlledBy(info.city, "wu");
+        els.roll.disabled = !isHumanTurn || state.canChooseDirection || state.hasActed || !!moveTween || !!aiMoveTween;
+        els.next.disabled = !isHumanTurn || !!moveTween || !!aiMoveTween;
+        document.querySelectorAll("[data-objective]").forEach(button => {
+          const objective = state.objectives[Number(button.dataset.objective)];
+          button.disabled = !isHumanTurn || !state.canChooseDirection || !objective || !objective.path.length || !!moveTween || !!aiMoveTween;
+        });
+        renderCityList();
+        renderRoutePreview();
+        refreshTiles();
+      }
+
+      function renderCityList() {
+        els.cityList.innerHTML = "";
+        Object.entries(cityDefs).forEach(([id, city]) => {
+          const button = document.createElement("button");
+          button.className = "city-chip";
+          button.type = "button";
+          const controlled = city.cells.filter(cell => state.owners.get(key(cell[0], cell[1])) === "wu").length;
+          const threshold = cityThreshold(city);
+          const weiControlled = city.cells.filter(cell => state.owners.get(key(cell[0], cell[1])) === "wei").length;
+          const owner = cityControllingOwner(city);
+          const hero = cityGarrisons.get(id)?.hero?.name || "未驻守";
+          button.innerHTML = `<div><span>Lv.${cityLevel(id)} · ${city.cells.length} 格 · ${owner ? ownerLabel(owner) : `吴${Math.min(controlled, threshold)}/魏${Math.min(weiControlled, threshold)}`} · ${hero}</span><strong>${city.name}</strong></div><small>${threshold}</small>`;
+          button.addEventListener("click", () => {
+            state.selectedCityId = id;
+            state.inspectCityId = id;
+            renderHud();
+          });
+          els.cityList.appendChild(button);
+        });
+      }
+
+      function updateMonarchPosition() {
+        if (!monarchFlag) return;
+        monarchFlag.position.copy(flagWorldPos(state.x, state.y));
+      }
+
+      function updateAiPosition() {
+        if (!aiFlag) return;
+        aiFlag.position.copy(flagWorldPos(state.ai.x, state.ai.y));
+      }
+
+      function tileColor(x, y, type) {
+        const coord = key(x, y);
+        const cityInfo = cityByCoord.get(coord);
+        if (cityInfo) {
+          const owner = state.owners.get(coord) || cityInfo.owner;
+          return owner === "neutral" ? COLORS.specialNeutral : COLORS[owner];
+        }
+        if (type === "grain" || type === "barracks") return COLORS.specialNeutral;
+        return FEATURE_COLORS[tileFeature(x, y, type)] || COLORS[type];
+      }
+
+      function frameColor(x, y) {
+        const coord = key(x, y);
+        if (x === state.x && y === state.y) return COLORS.frameCurrent;
+        if (x === state.targetX && y === state.targetY) return COLORS.frameTarget;
+        if (isLineReachable(x, y)) return COLORS.frameRoute;
+        const cityInfo = cityByCoord.get(coord);
+        if (cityInfo) {
+          const owner = state.owners.get(coord) || cityInfo.owner;
+          return owner === "neutral" ? COLORS.frameNeutral : COLORS[owner];
+        }
+        const feature = tileFeature(x, y, terrainType(rawMap[y][x]));
+        if (feature !== "road" && feature !== "path") return 0xf7f1c2;
+        return COLORS.frameNeutral;
+      }
+
+      function frameOpacity(x, y) {
+        const coord = key(x, y);
+        if (x === state.x && y === state.y) return 1;
+        if (x === state.targetX && y === state.targetY) return 1;
+        if (isLineReachable(x, y)) return .86;
+        if (cityByCoord.has(coord)) return .1;
+        const feature = tileFeature(x, y, terrainType(rawMap[y][x]));
+        if (feature !== "road" && feature !== "path") return .28;
+        return 0;
+      }
+
+      function renderRoutePreview() {
+        els.routePreview.innerHTML = "";
+        if (!state.canChooseDirection || !state.dice) {
+          els.routePreview.innerHTML = `<div class="route-item is-blocked"><strong>军令</strong><span>先掷骰生成目标</span></div>`;
+          renderObjectiveCards();
+          return;
+        }
+        state.objectives.forEach(objective => {
+          const item = document.createElement("div");
+          item.className = `route-item${objective.path.length === 0 ? " is-blocked" : ""}`;
+          item.innerHTML = `<strong>${objective.title}</strong><span>${objective.summary}</span>`;
+          els.routePreview.appendChild(item);
+        });
+        renderObjectiveCards();
+      }
+
+      function renderObjectiveCards() {
+        const buttons = document.querySelectorAll("[data-objective]");
+        buttons.forEach(button => {
+          const objective = state.objectives[Number(button.dataset.objective)];
+          if (!objective || !state.canChooseDirection || !state.dice) {
+            button.disabled = true;
+            button.innerHTML = `<strong>${button.dataset.objective === "0" ? "占领目标" : button.dataset.objective === "1" ? "补给目标" : button.dataset.objective === "2" ? "压制目标" : "机动目标"}</strong><span>掷骰后生成</span>`;
+            return;
+          }
+          button.disabled = objective.path.length === 0 || state.currentPlayer !== "wu" || !!moveTween || !!aiMoveTween;
+          button.innerHTML = `<strong>${objective.title}</strong><span>${objective.targetName}</span><span>${objective.summary}</span>`;
+        });
+      }
+
+      function previewRoute(dx, dy) {
+        if (!state.canChooseDirection || !state.dice) {
+          return { steps: 0, text: "先掷骰" };
+        }
+        const path = buildPathFrom(state.x, state.y, dx, dy, state.dice);
+        if (!path.length) return { steps: 0, text: "不可通行" };
+        const end = path[path.length - 1];
+        const info = cityByCoord.get(key(end.x, end.y));
+        const terrain = terrainType(rawMap[end.y][end.x]);
+        const feature = tileFeature(end.x, end.y, terrain);
+        const endName = info ? `${info.city.name} · ${info.label}` : featureLabel(feature);
+        return { steps: path.length, text: `${path.length} 格，到 ${endName}${path.length < state.dice ? "，被阻挡" : ""}` };
+      }
+
+      function generateObjectives() {
+        return [
+          buildObjective("占领目标", "capture"),
+          buildObjective("补给目标", "supply"),
+          buildObjective("压制目标", "pressure"),
+          buildObjective("机动目标", "mobility")
+        ];
+      }
+
+      function buildObjective(title, kind) {
+        const candidates = objectiveCandidates(kind);
+        let best = null;
+        candidates.forEach(candidate => {
+          const path = findPathTo(candidate.x, candidate.y);
+          if (!path.length) return;
+          const score = objectiveScore(kind, candidate, path);
+          if (!best || score > best.score) best = { ...candidate, path, score };
+        });
+
+        if (!best) {
+          return {
+            title,
+            kind,
+            targetName: "暂无目标",
+            summary: "附近没有可达目标",
+            path: [],
+            foodCost: 45
+          };
+        }
+
+        const end = best.path[Math.min(state.dice, best.path.length) - 1] || best.path[best.path.length - 1];
+        const endInfo = cityByCoord.get(key(end.x, end.y));
+        const endFeature = endInfo ? "city" : tileFeature(end.x, end.y, terrainType(rawMap[end.y][end.x]));
+        return {
+          title,
+          kind,
+          targetName: best.name,
+          summary: `${best.path.length} 格，${objectiveRewardText(kind, best, endFeature)}`,
+          path: best.path,
+          foodCost: kind === "mobility" ? 32 : kind === "supply" ? 36 : 45
+        };
+      }
+
+      function objectiveCandidates(kind) {
+        if (kind === "capture") {
+          return Object.entries(cityDefs)
+            .filter(([, city]) => !isCityControlledBy(city, "wu"))
+            .flatMap(([id, city]) => city.cells.map(cell => ({ x: cell[0], y: cell[1], id, name: city.name, city })));
+        }
+        const wanted = {
+          supply: ["village", "field", "grain", "barracks", "market", "mine"],
+          pressure: ["pass", "ferry", "trade", "bandit", "ambush"],
+          mobility: ["relay", "stable", "road", "path"]
+        }[kind] || ["road"];
+        const candidates = [];
+        for (let y = 0; y < H; y += 1) {
+          for (let x = 0; x < W; x += 1) {
+            if (!isPassable(x, y)) continue;
+            const info = cityByCoord.get(key(x, y));
+            const feature = info ? "city" : tileFeature(x, y, terrainType(rawMap[y][x]));
+            if (wanted.includes(feature)) {
+              candidates.push({ x, y, name: info ? info.city.name : featureLabel(feature), feature });
+            }
+          }
+        }
+        return candidates;
+      }
+
+      function objectiveScore(kind, candidate, path) {
+        const distanceScore = Math.max(0, 24 - path.length);
+        const feature = candidate.feature || (candidate.city ? "city" : tileFeature(candidate.x, candidate.y, terrainType(rawMap[candidate.y][candidate.x])));
+        const featureValue = {
+          city: 20,
+          village: 14,
+          field: 16,
+          grain: 18,
+          barracks: 18,
+          market: 12,
+          mine: 15,
+          pass: 17,
+          ferry: 15,
+          trade: 14,
+          bandit: 10,
+          ambush: 9,
+          relay: 16,
+          stable: 17,
+          road: 8,
+          path: 6
+        }[feature] || 5;
+        const needBonus = kind === "supply" && (state.food < 2500 || state.troops < 6000) ? 8 : 0;
+        const cityBonus = kind === "capture" && candidate.city && candidate.city.cells.length >= 6 ? 8 : 0;
+        return distanceScore + featureValue + needBonus + cityBonus;
+      }
+
+      function objectiveRewardText(kind, candidate, endFeature) {
+        if (kind === "capture") return candidate.city ? `可推进占领 ${candidate.name}` : "寻找空城机会";
+        if (kind === "supply") return `补给优先，目标 ${candidate.name}`;
+        if (kind === "pressure") return `卡点/风险路线，目标 ${candidate.name}`;
+        return `安全机动，落点 ${featureLabel(endFeature)}`;
+      }
+
+      function findPathTo(targetX, targetY) {
+        if (targetX === state.x && targetY === state.y) return [];
+        const visited = new Set([key(state.x, state.y)]);
+        const queue = [{ x: state.x, y: state.y, path: [] }];
+        const dirs = [[0, -1], [-1, 0], [1, 0], [0, 1]];
+        while (queue.length) {
+          const current = queue.shift();
+          for (const [dx, dy] of dirs) {
+            const nx = current.x + dx;
+            const ny = current.y + dy;
+            const coord = key(nx, ny);
+            if (visited.has(coord) || !isPassable(nx, ny)) continue;
+            const path = current.path.concat({ x: nx, y: ny });
+            if (nx === targetX && ny === targetY) return path;
+            visited.add(coord);
+            queue.push({ x: nx, y: ny, path });
+          }
+        }
+        return [];
+      }
+
+      function buildPathFrom(x, y, dx, dy, dice) {
+        const path = [];
+        for (let step = 1; step <= dice; step += 1) {
+          const nx = x + dx * step;
+          const ny = y + dy * step;
+          if (!isPassable(nx, ny)) break;
+          path.push({ x: nx, y: ny });
+        }
+        return path;
+      }
+
+      function isLineReachable(x, y) {
+        if (!state.canChooseDirection || !state.dice) return false;
+        const sameRow = y === state.y && Math.abs(x - state.x) <= state.dice;
+        const sameCol = x === state.x && Math.abs(y - state.y) <= state.dice;
+        if (!sameRow && !sameCol) return false;
+        if (x === state.x && y === state.y) return false;
+        const dx = Math.sign(x - state.x);
+        const dy = Math.sign(y - state.y);
+        const steps = Math.max(Math.abs(x - state.x), Math.abs(y - state.y));
+        for (let step = 1; step <= steps; step += 1) {
+          if (!isPassable(state.x + dx * step, state.y + dy * step)) return false;
+        }
+        return true;
+      }
+
+      function isPassable(x, y) {
+        if (x < 0 || y < 0 || x >= W || y >= H) return false;
+        const char = rawMap[y][x];
+        return "lrcgb".includes(char);
+      }
+
+      function terrainType(char) {
+        if (char === "w") return "water";
+        if (char === "m") return "mountain";
+        if (char === "r") return "road";
+        if (char === "c") return "city";
+        if (char === "g") return "grain";
+        if (char === "b") return "barracks";
+        return "road";
+      }
+
+      function terrainLabel(type) {
+        return {
+          land: "路面",
+          road: "路面",
+          city: "城池",
+          water: "水路",
+          mountain: "山岭",
+          grain: "粮仓",
+          barracks: "兵营"
+        }[type] || "地形";
+      }
+
+      function tileFeature(x, y, terrain) {
+        if (terrain === "city" || terrain === "grain" || terrain === "barracks" || terrain === "water" || terrain === "mountain") return terrain;
+        return featureTiles.get(key(x, y)) || "road";
+      }
+
+      function featureLabel(feature) {
+        return {
+          road: "官道",
+          path: "小路",
+          village: "村落",
+          field: "粮田",
+          mine: "矿场",
+          market: "集市",
+          stable: "马场",
+          bandit: "山贼",
+          ambush: "伏击",
+          event: "事件",
+          pass: "关隘",
+          ferry: "渡口",
+          trade: "商道",
+          relay: "驿站",
+          wild: "荒地",
+          grain: "粮仓",
+          barracks: "兵营",
+          water: "水路",
+          mountain: "山岭"
+        }[feature] || terrainLabel(feature);
+      }
+
+      function featureText(feature) {
+        return {
+          road: "官道。停留时粮草消耗较低，有时可遇到巡商补给。",
+          path: "小路。能绕开主路，但粮草消耗更高，也更容易遭遇风险。",
+          village: "村落。停留可获得少量铜钱和粮草，是前期发育格。",
+          field: "粮田。停留获得粮草，可支撑远征和攻城。",
+          mine: "矿场。停留获得铜钱，并可能补充少量兵甲。",
+          market: "集市。停留可用粮草换铜钱，缓解资源偏科。",
+          stable: "马场。停留后下回合行军更灵活。",
+          bandit: "山贼。停留会损失铜钱或兵力，也可能剿匪获利。",
+          ambush: "伏击。停留会损失兵力，兵力越少越危险。",
+          event: "事件。停留触发一次轻随机事件，可能获得补给或降低消耗。",
+          pass: "关隘。路线卡点，停留会消耗兵力；后续可绑定城池收费。",
+          ferry: "渡口。水边卡点，停留会消耗粮草，也可能节省绕路时间。",
+          trade: "商道。停留获得铜钱；后续可作为敌方过路税点。",
+          relay: "驿站。停留获得行军支援，下回合路线更稳。",
+          wild: "荒地。低价值格，有小概率发现资源或迷路。",
+          grain: terrainText("grain"),
+          barracks: terrainText("barracks"),
+          water: terrainText("water"),
+          mountain: terrainText("mountain")
+        }[feature] || "普通地格。";
+      }
+
+      function terrainText(type) {
+        return {
+          land: "灰色路面。可通行，没有稳定收益，主要用于连接城池和资源格。",
+          road: "灰色路面。可通行，没有稳定收益，主要用于连接城池和资源格。",
+          water: "水路。默认不可通行，需要船票、港口城池或特定武将技能。",
+          mountain: "山岭。默认阻挡直线行军，可作为天然边界和伏击点。",
+          grain: "粮仓。停留或占领后可获得粮草，也是敌人常来掠夺的资源格。",
+          barracks: "兵营。停留后可征兵或训练守军，适合做城池外围防线。"
+        }[type] || "地形格。";
+      }
+
+      function cityProgress(city) {
+        const wuControlled = cityProgressNumber(city, "wu");
+        const weiControlled = cityProgressNumber(city, "wei");
+        const threshold = cityThreshold(city);
+        return `吴${Math.min(wuControlled, threshold)} / 魏${Math.min(weiControlled, threshold)} / ${threshold}`;
+      }
+
+      function ownerLabel(owner) {
+        return { wu: "吴", wei: "魏", shu: "蜀", neutral: "空置" }[owner] || "空置";
+      }
+
+      function cityOwnerLabel(city) {
+        const owner = cityControllingOwner(city);
+        if (owner) return ownerLabel(owner);
+        return city.owner === "wu" ? "吴" : "空置";
+      }
+
+      function cityControllingOwner(city) {
+        if (isCityControlledBy(city, "wu")) return "wu";
+        if (isCityControlledBy(city, "wei")) return "wei";
+        return null;
+      }
+
+      function isCityControlledBy(city, owner) {
+        const controlled = city.cells.filter(cell => state.owners.get(key(cell[0], cell[1])) === owner).length;
+        return controlled >= cityThreshold(city);
+      }
+
+      function setCityOwner(city, owner) {
+        city.cells.forEach(cell => state.owners.set(key(cell[0], cell[1]), owner));
+      }
+
+      function cityThreshold(city) {
+        return Math.ceil(city.cells.length / 2);
+      }
+
+      function reduceCityBelowThreshold(city, owner) {
+        const target = cityThreshold(city) - 1;
+        let controlled = city.cells.filter(cell => state.owners.get(key(cell[0], cell[1])) === owner).length;
+        for (const cell of city.cells.slice().reverse()) {
+          if (controlled <= target) break;
+          const coord = key(cell[0], cell[1]);
+          if (state.owners.get(coord) === owner) {
+            state.owners.set(coord, city.owner === owner ? "neutral" : city.owner);
+            controlled -= 1;
+          }
+        }
+      }
+
+      function tileTax(info) {
+        if (!isCityControlledBy(info.city, "wu")) return 0;
+        return cityCoinIncome(info.city, info.id);
+      }
+
+      function cityCoinIncome(city, id = cityIdOf(city)) {
+        return Math.round((60 + city.cells.length * 30) * cityLevelMultiplier(id));
+      }
+
+      function cityHegemony(city, id = cityIdOf(city)) {
+        const bonus = Math.floor((cityLevel(id) - 1) / 2);
+        if (city.cells.length >= 6) return 5 + bonus;
+        if (city.cells.length >= 4) return 3 + bonus;
+        if (city.cells.length >= 2) return 2 + bonus;
+        return 1 + bonus;
+      }
+
+      function cityTroopIncome(city, id = cityIdOf(city)) {
+        const hasBarracks = city.cells.some(cell => terrainType(rawMap[cell[1]][cell[0]]) === "barracks");
+        const base = hasBarracks ? 220 : 80 + city.cells.length * 15;
+        return Math.round(base * cityLevelMultiplier(id));
+      }
+
+      function cityFoodIncome(city, id = cityIdOf(city)) {
+        const hasGrain = city.cells.some(cell => terrainType(rawMap[cell[1]][cell[0]]) === "grain");
+        const base = hasGrain ? 180 : 45 + city.cells.length * 10;
+        return Math.round(base * cityLevelMultiplier(id));
+      }
+
+      function collectIncome(owner, actor) {
+        const owned = Object.entries(cityDefs).filter(([, city]) => isCityControlledBy(city, owner));
+        const rows = owned.map(([id, city]) => ({
+          name: city.name,
+          level: cityLevel(id),
+          coins: cityCoinIncome(city, id),
+          troops: cityTroopIncome(city, id),
+          food: cityFoodIncome(city, id),
+          hegemony: cityHegemony(city, id)
+        }));
+        const coins = rows.reduce((sum, row) => sum + row.coins, 0);
+        const troops = rows.reduce((sum, row) => sum + row.troops, 0);
+        const food = rows.reduce((sum, row) => sum + row.food, 0);
+        const hegemony = rows.reduce((sum, row) => sum + row.hegemony, 0);
+        actor.coins += coins;
+        actor.troops += troops;
+        actor.food += food;
+        actor.hegemony += hegemony;
+        return { coins, troops, food, hegemony, rows };
+      }
+
+      function cityLevel(id) {
+        return state.cityLevels.get(id) || 1;
+      }
+
+      function cityLevelMultiplier(id) {
+        return 1 + (cityLevel(id) - 1) * .22;
+      }
+
+      function upgradeCost(id, city) {
+        const level = cityLevel(id);
+        if (level >= 5) return null;
+        const size = citySizeRank(city);
+        return {
+          coins: 220 + level * 120 + size * 80,
+          troops: 260 + level * 140 + size * 90,
+          food: 180 + level * 100 + size * 70
+        };
+      }
+
+      function citySizeRank(city) {
+        if (city.cells.length >= 6) return 4;
+        if (city.cells.length >= 4) return 3;
+        if (city.cells.length >= 2) return 2;
+        return 1;
+      }
+
+      function controlRadius(city, level = 1) {
+        const base = city.cells.length >= 6 ? 2 : 1;
+        return base + Math.floor((level - 1) / 2);
+      }
+
+      function strongestControlZoneAt(x, y) {
+        let best = null;
+        Object.entries(cityDefs).forEach(([id, city]) => {
+          const owner = cityControllingOwner(city);
+          if (!owner) return;
+          const radius = controlRadius(city, cityLevel(id));
+          const distance = controlZoneDistance(city, x, y, radius);
+          if (!distance) return;
+          const strength = citySizeRank(city) * 10 + cityLevel(id) * 3 - distance;
+          if (!best || strength > best.strength) {
+            best = { id, city, owner, distance, radius, strength };
+          }
+        });
+        return best;
+      }
+
+      function controlZoneDistance(city, targetX, targetY, radius) {
+        if (city.cells.some(cell => cell[0] === targetX && cell[1] === targetY)) return 0;
+        const visited = new Set(city.cells.map(cell => key(cell[0], cell[1])));
+        let frontier = city.cells.map(cell => ({ x: cell[0], y: cell[1], distance: 0 }));
+        const directions = [[0, -1], [-1, 0], [1, 0], [0, 1]];
+
+        while (frontier.length) {
+          const current = frontier.shift();
+          if (current.distance >= radius) continue;
+          for (const [dx, dy] of directions) {
+            const nx = current.x + dx;
+            const ny = current.y + dy;
+            const coord = key(nx, ny);
+            if (visited.has(coord) || !isControlZonePassable(nx, ny)) continue;
+            const distance = current.distance + 1;
+            if (nx === targetX && ny === targetY) return distance;
+            visited.add(coord);
+            frontier.push({ x: nx, y: ny, distance });
+          }
+        }
+        return 0;
+      }
+
+      function isControlZonePassable(x, y) {
+        if (x < 0 || y < 0 || x >= W || y >= H) return false;
+        return "lrcgb".includes(rawMap[y][x]);
+      }
+
+      function controlZoneCost(zone) {
+        if (!zone) return { coins: 0, food: 0 };
+        const rank = citySizeRank(zone.city);
+        const level = cityLevel(zone.id);
+        return {
+          coins: 35 + rank * 28 + level * 18,
+          food: 30 + rank * 24 + level * 16
+        };
+      }
+
+      function applyControlZoneCost(owner, actor, x, y) {
+        const zone = strongestControlZoneAt(x, y);
+        if (!zone || zone.owner === owner) return { coins: 0, food: 0, zone: null };
+        const cost = controlZoneCost(zone);
+        const coins = Math.min(actor.coins, cost.coins);
+        const food = Math.min(actor.food, cost.food);
+        actor.coins -= coins;
+        actor.food -= food;
+        return { coins, food, zone };
+      }
+
+      function applyTileFeatureEvent(owner, actor, x, y, silent = false) {
+        const terrain = terrainType(rawMap[y][x]);
+        const feature = tileFeature(x, y, terrain);
+        if (["city", "water", "mountain"].includes(feature)) return "";
+        const roll = Math.abs(hashCode(`${owner}-${x}-${y}-${state.turn}-${feature}`)) % 100;
+        let message = "";
+
+        if (feature === "road") {
+          actor.food += 20;
+          message = `${ownerLabel(owner)}在官道整补，粮草 +20。`;
+        } else if (feature === "path") {
+          actor.food = Math.max(0, actor.food - 45);
+          message = `${ownerLabel(owner)}走小路绕行，粮草 -45。`;
+        } else if (feature === "village") {
+          actor.coins += 80;
+          actor.food += 60;
+          message = `${ownerLabel(owner)}进入村落，铜钱 +80，粮草 +60。`;
+        } else if (feature === "field" || feature === "grain") {
+          actor.food += 180;
+          message = `${ownerLabel(owner)}征收粮田，粮草 +180。`;
+        } else if (feature === "mine") {
+          actor.coins += 150;
+          actor.troops += 50;
+          message = `${ownerLabel(owner)}开采矿场，铜钱 +150，兵力 +50。`;
+        } else if (feature === "market") {
+          const tradeFood = Math.min(actor.food, 120);
+          actor.food -= tradeFood;
+          actor.coins += tradeFood * 2;
+          message = `${ownerLabel(owner)}在集市交易，粮草 -${tradeFood}，铜钱 +${tradeFood * 2}。`;
+        } else if (feature === "stable" || feature === "relay") {
+          actor.food += 80;
+          message = `${ownerLabel(owner)}获得行军支援，粮草 +80。`;
+        } else if (feature === "bandit") {
+          const coinLoss = Math.min(actor.coins, 130);
+          const troopLoss = Math.min(actor.troops, 160);
+          actor.coins -= coinLoss;
+          actor.troops -= troopLoss;
+          message = `${ownerLabel(owner)}遭遇山贼，铜钱 -${coinLoss}，兵力 -${troopLoss}。`;
+        } else if (feature === "ambush") {
+          const loss = Math.min(actor.troops, 260);
+          actor.troops -= loss;
+          message = `${ownerLabel(owner)}遭遇伏击，兵力 -${loss}。`;
+        } else if (feature === "event") {
+          if (roll < 45) {
+            actor.coins += 120;
+            message = `${ownerLabel(owner)}遇到商队，铜钱 +120。`;
+          } else if (roll < 75) {
+            actor.food += 130;
+            message = `${ownerLabel(owner)}获得临时补给，粮草 +130。`;
+          } else {
+            const loss = Math.min(actor.food, 90);
+            actor.food -= loss;
+            message = `${ownerLabel(owner)}遭遇雨阻，粮草 -${loss}。`;
+          }
+        } else if (feature === "pass") {
+          const loss = Math.min(actor.troops, 220);
+          actor.troops -= loss;
+          message = `${ownerLabel(owner)}强行通过关隘，兵力 -${loss}。`;
+        } else if (feature === "ferry") {
+          const loss = Math.min(actor.food, 160);
+          actor.food -= loss;
+          message = `${ownerLabel(owner)}渡口行军，粮草 -${loss}。`;
+        } else if (feature === "trade") {
+          actor.coins += 130;
+          message = `${ownerLabel(owner)}经过商道，铜钱 +130。`;
+        } else if (feature === "wild") {
+          if (roll < 50) {
+            actor.food += 70;
+            message = `${ownerLabel(owner)}在荒地发现补给，粮草 +70。`;
+          } else {
+            const loss = Math.min(actor.food, 55);
+            actor.food -= loss;
+            message = `${ownerLabel(owner)}荒地迷路，粮草 -${loss}。`;
+          }
+        } else if (feature === "barracks") {
+          actor.troops += 180;
+          message = `${ownerLabel(owner)}整训兵营，兵力 +180。`;
+        }
+
+        if (!silent && message) {
+          els.log.textContent = message;
+          renderHud();
+        }
+        return message;
+      }
+
+      function cityProgressNumber(city, owner = "wu") {
+        return city.cells.filter(cell => state.owners.get(key(cell[0], cell[1])) === owner).length;
+      }
+
+      function cityCenter(city) {
+        const sum = city.cells.reduce((acc, cell) => {
+          acc.x += cell[0];
+          acc.y += cell[1];
+          return acc;
+        }, { x: 0, y: 0 });
+        return worldPos(sum.x / city.cells.length, sum.y / city.cells.length);
+      }
+
+      function worldPos(x, y) {
+        return new THREE.Vector3((x - W / 2) * TILE_STEP, 0, (y - H / 2) * TILE_STEP);
+      }
+
+      function flagWorldPos(x, y) {
+        const pos = worldPos(x, y);
+        const entry = tileMeshes.get(key(x, y));
+        const height = entry ? terrainHeight(entry.type) : .18;
+        return new THREE.Vector3(pos.x, height + .34, pos.z + .04);
+      }
+
+      function tileTopY(type) {
+        const height = terrainHeight(type);
+        return height - .08;
+      }
+
+      function terrainHeight(type) {
+        if (type === "mountain") return .4;
+        return .2;
+      }
+
+      function directionLabel(dx, dy) {
+        if (dx > 0) return "东";
+        if (dx < 0) return "西";
+        if (dy > 0) return "南";
+        return "北";
+      }
+
+      function seededJitter(a, b, c) {
+        const v = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453;
+        return v - Math.floor(v) - .5;
+      }
+
+      function key(x, y) {
+        return `${x},${y}`;
+      }
+
+      function resetCamera() {
+        cameraZoom = 1;
+        target.set(0, 0, .4);
+        updateCameraHome();
+        camera.position.copy(cameraHome);
+        camera.lookAt(target);
+      }
+
+      function updateCameraHome() {
+        cameraHome.copy(target).addScaledVector(cameraOffset, cameraZoom);
+      }
+
+      function handleWheel(event) {
+        event.preventDefault();
+        const delta = Math.sign(event.deltaY) * .08;
+        cameraZoom = clamp(cameraZoom + delta, .58, 1.55);
+        updateCameraHome();
+      }
+
+      function handlePointerDown(event) {
+        if (event.button !== 0) return;
+        dragState.active = true;
+        dragState.x = event.clientX;
+        dragState.y = event.clientY;
+        dragState.startX = event.clientX;
+        dragState.startY = event.clientY;
+        els.canvas.classList.add("is-dragging");
+        els.canvas.setPointerCapture?.(event.pointerId);
+      }
+
+      function handlePointerMove(event) {
+        if (!dragState.active) return;
+        const dx = event.clientX - dragState.x;
+        const dy = event.clientY - dragState.y;
+        dragState.x = event.clientX;
+        dragState.y = event.clientY;
+
+        const panSpeed = .018 * cameraZoom;
+        target.x -= dx * panSpeed;
+        target.z -= dy * panSpeed;
+        target.x = clamp(target.x, -4.4, 4.4);
+        target.z = clamp(target.z, -4.2, 5.2);
+        updateCameraHome();
+      }
+
+      function handlePointerUp(event) {
+        const moved = Math.hypot(event.clientX - (dragState.startX || event.clientX), event.clientY - (dragState.startY || event.clientY));
+        dragState.active = false;
+        els.canvas.classList.remove("is-dragging");
+        try {
+          els.canvas.releasePointerCapture?.(event.pointerId);
+        } catch (error) {
+          // Pointer capture may already be released if the cursor left the canvas.
+        }
+        if (moved < 6) selectCityFromPointer(event);
+      }
+
+      function selectCityFromPointer(event) {
+        if (els.modalLayer.classList.contains("is-open")) return;
+        const rect = els.canvas.getBoundingClientRect();
+        pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+        const meshes = Array.from(tileMeshes.values()).map(entry => entry.mesh);
+        const hit = raycaster.intersectObjects(meshes, false)[0];
+        if (!hit) return;
+        const entry = Array.from(tileMeshes.entries()).find(([, item]) => item.mesh === hit.object);
+        if (!entry) return;
+        const [, tile] = entry;
+        if (!tile.cityInfo) return;
+        state.selectedCityId = tile.cityInfo.id;
+        state.inspectCityId = tile.cityInfo.id;
+        els.log.textContent = `查看 ${tile.cityInfo.city.name}。`;
+        renderHud();
+      }
+
+      function resize() {
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+        renderer.setSize(width, height, false);
+        camera.aspect = width / height;
+        camera.updateProjectionMatrix();
+      }
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const elapsed = clock.getElapsedTime();
+        advanceMove(performance.now());
+        advanceAiMove(performance.now());
+        if (monarchFlag) {
+          monarchFlag.rotation.y = Math.sin(elapsed * 1.2) * .06;
+          if (!moveTween) monarchFlag.position.y = flagWorldPos(state.x, state.y).y + Math.sin(elapsed * 2.4) * .025;
+        }
+        if (aiFlag) {
+          aiFlag.rotation.y = Math.sin(elapsed * 1.1 + .8) * .06;
+          if (!aiMoveTween) aiFlag.position.y = flagWorldPos(state.ai.x, state.ai.y).y + Math.sin(elapsed * 2.2 + 1) * .025;
+        }
+        tileMeshes.forEach((entry) => {
+          const rotator = entry.dressing?.rotator;
+          if (rotator) rotator.rotation.y = elapsed * (rotator.userData.spinSpeed || .5);
+        });
+        camera.position.lerp(cameraHome, .015);
+        camera.lookAt(target);
+        renderer.render(scene, camera);
+      }
+
+      function clamp(value, min, max) {
+        return Math.min(max, Math.max(min, value));
+      }
+
+      function advanceMove(now) {
+        if (!moveTween) return;
+        const t = Math.min((now - moveTween.start) / moveTween.duration, 1);
+        const eased = 1 - Math.pow(1 - t, 4);
+        monarchFlag.position.lerpVectors(moveTween.from, moveTween.to, eased);
+        monarchFlag.position.y += Math.sin(t * Math.PI) * .16;
+        if (t < 1) return;
+
+        const point = moveTween.path[moveTween.index];
+        state.x = point.x;
+        state.y = point.y;
+        moveTween.index += 1;
+
+        if (moveTween.index >= moveTween.path.length) {
+          moveTween = null;
+          state.dice = 0;
+          state.objectives = [];
+          els.turn.textContent = "?";
+          els.phase.textContent = "抵达地格";
+          handleArrival();
+          renderHud();
+          return;
+        }
+
+        moveTween.from = monarchFlag.position.clone();
+        const next = moveTween.path[moveTween.index];
+        moveTween.to = flagWorldPos(next.x, next.y);
+        moveTween.start = now;
+      }
+
+      function advanceAiMove(now) {
+        if (!aiMoveTween || !aiFlag) return;
+        const t = Math.min((now - aiMoveTween.start) / aiMoveTween.duration, 1);
+        const eased = 1 - Math.pow(1 - t, 4);
+        aiFlag.position.lerpVectors(aiMoveTween.from, aiMoveTween.to, eased);
+        aiFlag.position.y += Math.sin(t * Math.PI) * .12;
+        if (t < 1) return;
+
+        const point = aiMoveTween.path[aiMoveTween.index];
+        state.ai.x = point.x;
+        state.ai.y = point.y;
+        aiMoveTween.index += 1;
+
+        if (aiMoveTween.index >= aiMoveTween.path.length) {
+          aiMoveTween = null;
+          updateAiPosition();
+          const callback = aiMoveAfterComplete;
+          aiMoveAfterComplete = null;
+          if (callback) callback();
+          return;
+        }
+
+        aiMoveTween.from = aiFlag.position.clone();
+        const next = aiMoveTween.path[aiMoveTween.index];
+        aiMoveTween.to = flagWorldPos(next.x, next.y);
+        aiMoveTween.start = now;
+      }
+
+      function handleArrival() {
+        const info = cityByCoord.get(key(state.x, state.y));
+        state.inspectCityId = null;
+        if (!info) {
+          applyTileFeatureEvent("wu", state, state.x, state.y);
+          return;
+        }
+        state.selectedCityId = info.id;
+        const owner = cityControllingOwner(info.city);
+        if (owner && owner !== "wu") {
+          els.log.textContent = `抵达 ${info.city.name}，该城由${ownerLabel(owner)}控制，可以发起攻城。`;
+          openAttackModal(info.city, owner);
+        }
+      }
+    });
+  </script>
+</body>
+</html>
